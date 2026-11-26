@@ -30,7 +30,7 @@ import { VoucherService } from '../providers/buhibab/voucher.service'
 import { HealthPlanService } from '../providers/buhibab/health-plan.service'
 import { healthcareProviderTotal } from './healthcare-order'
 import { resolveProvider } from './order-metadata'
-import { convertCurrency, getStripeLimits } from './static-fx'
+import { convertCurrency, formatGbpLimit, getStripeLimits } from './static-fx'
 import type {
   FulfillmentOrder,
   GiftCardFulfillmentOrder,
@@ -186,7 +186,7 @@ export function isInternationallyPricedUtility(countryCode: string | undefined):
  * Reject orders whose face value (in GBP) falls outside the global business limits.
  * The upper bound is the key anti-fraud control (caps exposure per transaction).
  */
-export function assertWithinGlobalLimits(order: FulfillmentOrder): void {
+export function assertWithinGlobalLimits(order: FulfillmentOrder, chargeCurrency = 'gbp'): void {
   const gbp = convertCurrency(order.providerAmount, order.providerCurrency, 'GBP')
 
   if (!Number.isFinite(gbp) || gbp <= 0) {
@@ -196,7 +196,10 @@ export function assertWithinGlobalLimits(order: FulfillmentOrder): void {
   const min = GLOBAL_MIN_GBP * (1 - LIMIT_TOLERANCE)
   const max = GLOBAL_MAX_GBP * (1 + LIMIT_TOLERANCE)
   if (gbp < min || gbp > max) {
-    throw new PricingError(`Amount must be between £${GLOBAL_MIN_GBP} and £${GLOBAL_MAX_GBP}`)
+    throw new PricingError(
+      `Amount must be between ${formatGbpLimit(GLOBAL_MIN_GBP, chargeCurrency, 'min')} and ` +
+        `${formatGbpLimit(GLOBAL_MAX_GBP, chargeCurrency, 'max')}`
+    )
   }
 }
 
@@ -571,7 +574,9 @@ export class PricingService {
       throw new PricingError('Invalid order amount')
     }
     if (gbp > HEALTHCARE_MAX_GBP * (1 + LIMIT_TOLERANCE)) {
-      throw new PricingError(`Pharmacy orders are limited to £${HEALTHCARE_MAX_GBP} per order`)
+      throw new PricingError(
+        `Pharmacy orders are limited to ${formatGbpLimit(HEALTHCARE_MAX_GBP, chargeCurrency, 'max')} per order`
+      )
     }
 
     const fxRate = await this.healthcare.getProductFxRate(productId)
@@ -674,7 +679,7 @@ export class PricingService {
     // would reject the exact amounts the UI offers ("Amount must be between £3 and £20"). This
     // mirrors the client, which sets `effectiveGlobalLimits = null` for PlanetTalk.
     if (!isPlanetTalkTopup) {
-      assertWithinGlobalLimits(order)
+      assertWithinGlobalLimits(order, chargeCurrency)
     }
 
     if (provider === 'planettalk') {

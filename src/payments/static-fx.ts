@@ -417,6 +417,19 @@ export function validateStripeAmount(amount: number, currency: string): {
 }
 
 /**
+ * A GBP business limit expressed in the customer's charge currency, for error messages:
+ * "limited to $63", not "limited to £50" to a customer paying in dollars. Rounded to whole
+ * units, inwards (a maximum down, a minimum up), so the figure shown is always allowed.
+ */
+export function formatGbpLimit(gbp: number, chargeCurrency: string, bound: 'min' | 'max'): string {
+  const currency = chargeCurrency.toUpperCase()
+  if (currency === 'GBP') return formatStripeCurrency(gbp, 'GBP').replace(/\.00$/, '')
+  const converted = convertCurrency(gbp, 'GBP', currency)
+  const whole = bound === 'max' ? Math.floor(converted) : Math.ceil(converted)
+  return formatStripeCurrency(whole, currency).replace(/\.0+$/, '')
+}
+
+/**
  * Format currency for display with proper symbol
  */
 function formatStripeCurrency(amount: number, currency: string): string {

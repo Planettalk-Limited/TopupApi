@@ -5,7 +5,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import type { PromoCode } from '@prisma/client'
 import { PrismaService } from '../common/prisma.service'
-import { convertCurrency, getStripeLimits } from '../payments/static-fx'
+import { convertCurrency, getStripeLimits, formatGbpLimit } from '../payments/static-fx'
 
 export type PromoErrorCode =
   | 'PROMO_NOT_FOUND'
@@ -141,7 +141,7 @@ export class PromoService {
       if (subtotalGbp + 1e-6 < Number(promo.minOrderGbp)) {
         throw new PromoError(
           'PROMO_MIN_ORDER',
-          `This promo code needs a minimum order of £${Number(promo.minOrderGbp).toFixed(2)}`,
+          `This promo code needs a minimum order of ${formatGbpLimit(Number(promo.minOrderGbp), input.currency, 'min')}`,
         )
       }
     }

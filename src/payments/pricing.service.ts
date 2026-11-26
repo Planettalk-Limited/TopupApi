@@ -611,7 +611,9 @@ export class PricingService {
       throw new PricingError('Invalid order amount')
     }
     if (gbp > HEALTH_PLAN_MAX_GBP * (1 + LIMIT_TOLERANCE)) {
-      throw new PricingError(`Health plans are limited to £${HEALTH_PLAN_MAX_GBP} per order`)
+      throw new PricingError(
+        `Health plans are limited to ${formatGbpLimit(HEALTH_PLAN_MAX_GBP, chargeCurrency, 'max')} per order`
+      )
     }
     const ourCostUsd = found.plan.price / found.fxRate
     return roundToCurrencyDecimals(convertCurrency(ourCostUsd * VOUCHER_MARKUP, 'USD', chargeCurrency), chargeCurrency)

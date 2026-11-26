@@ -38,6 +38,7 @@ import { PrismaService } from '../common/prisma.service'
 import { CustomerTokenService } from '../customers/customer-token.service'
 import { PromoError, PromoQuote, PromoService } from '../promo/promo.service'
 import { HealthcareService } from '../providers/buhibab/healthcare.service'
+import { HealthPlanService } from '../providers/buhibab/health-plan.service'
 import { VoucherService } from '../providers/buhibab/voucher.service'
 import { prepareAndPriceOrder } from './checkout-order'
 import { CreateIntentDto } from './dto/create-intent.dto'
@@ -96,6 +97,8 @@ function mapProductType(productType: FulfillmentProductType): PrismaProductType 
     case 'utility':
       return PrismaProductType.UTILITY
     case 'healthcare':
+    // Health plans are a healthcare subcategory: same enum, told apart by Stripe metadata.
+    case 'healthplan':
       return PrismaProductType.HEALTHCARE
     case 'voucher':
       return PrismaProductType.VOUCHER
@@ -119,6 +122,7 @@ export class PaymentsController {
     private readonly promo?: PromoService,
     private readonly customerTokens?: CustomerTokenService,
     private readonly vouchers?: VoucherService,
+    private readonly healthPlans?: HealthPlanService,
   ) {}
 
   // Matches the frontend route's rate limit (15 requests / 60s per caller).
@@ -339,7 +343,7 @@ export class PaymentsController {
     // client-supplied amount is ignored (see checkout-order.ts / pricing.service.ts). The
     // global £3–£20 band applies here, to the full pre-discount price.
     const { order, currency, subtotal } = await prepareAndPriceOrder(
-      { pricing: this.pricing, healthcare: this.healthcare, vouchers: this.vouchers },
+      { pricing: this.pricing, healthcare: this.healthcare, vouchers: this.vouchers, healthPlans: this.healthPlans },
       dto.order,
       dto.currency,
     )
@@ -426,6 +430,10 @@ export class PaymentsController {
     const token = meta && typeof meta.token === 'string' ? meta.token : null
     const units =
       meta && (typeof meta.units === 'string' || typeof meta.units === 'number') ? meta.units : null
+    // Health plans: the policy number (needed, with the member phone, to renew) and the
+    // cover end. The buyer's own purchase details, like an electricity token.
+    const policyNumber = meta && typeof meta.policyNumber === 'string' ? meta.policyNumber : null
+    const coverEndDate = meta && typeof meta.endDate === 'string' ? meta.endDate : null
 
     return {
       orderStatus: order.status,
@@ -445,6 +453,7 @@ export class PaymentsController {
         // Electricity only (null for airtime/data/cabletv/gift-cards).
         token,
         units,
+        ...(policyNumber ? { policyNumber, coverEndDate } : {}),
       },
     }
   }
@@ -753,6 +762,12 @@ export class PaymentsController {
         data.productId = String(order.productId)
         data.recipientPhone = order.details?.patient.phone
         data.recipientEmail = order.details?.patient.email ?? null
+        data.details = order.details
+        break
+      case 'healthplan':
+        data.productId = String(order.productId)
+        data.recipientPhone = order.details?.memberPhone
+        data.recipientEmail = order.details?.member?.email ?? null
         data.details = order.details
         break
       case 'voucher':

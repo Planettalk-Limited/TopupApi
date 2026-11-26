@@ -1,6 +1,6 @@
 // Ported verbatim from TopupApp/src/types/fulfillment.ts
 
-export type FulfillmentProductType = 'topup' | 'data' | 'giftcard' | 'utility' | 'healthcare' | 'voucher'
+export type FulfillmentProductType = 'topup' | 'data' | 'giftcard' | 'utility' | 'healthcare' | 'healthplan' | 'voucher'
 
 export type FulfillmentProvider = 'reloadly' | 'planettalk'
 
@@ -102,6 +102,50 @@ export interface HealthcareFulfillmentOrder extends FulfillmentOrderBase {
   detailsHash?: string
 }
 
+export type HealthPlanPurchaseType = 'subscription' | 'renewal'
+
+/** The person a new health plan is for. Required for a subscription only. */
+export interface HealthPlanMember {
+  firstName: string
+  lastName: string
+  gender: HealthcareGender
+  /** Y-m-d, before today. */
+  dateOfBirth: string
+  /** Free text, e.g. "Ikeja, Lagos". */
+  location: string
+  email?: string
+}
+
+/**
+ * A health plan order's member details (personal data, like a pharmacy patient's). Kept on
+ * `orders.details`; Stripe carries only its SHA-256, which the binding signature covers.
+ */
+export interface HealthPlanDetails {
+  type: HealthPlanPurchaseType
+  /** Buyer's own phone (may be non-Nigerian). */
+  buyerPhone: string
+  /** The member's Nigerian number. A number holds one plan. */
+  memberPhone: string
+  /** Renewal only: the policy being renewed. */
+  policyNumber?: string
+  /** Subscription only. */
+  member?: HealthPlanMember
+  planName: string
+}
+
+/**
+ * A WellaHealth health plan (buhibab "Health Plans"). Fixed price: `providerAmount` is the
+ * plan's NGN value, set server-side from buhibab's catalog. Stored as Prisma HEALTHCARE.
+ */
+export interface HealthPlanFulfillmentOrder extends FulfillmentOrderBase {
+  productType: 'healthplan'
+  /** buhibab product id of the plan. */
+  productId: number
+  /** Absent only before the fulfilment service hydrates it from the order row. */
+  details?: HealthPlanDetails
+  detailsHash?: string
+}
+
 /**
  * A Nigerian gift voucher (SureGifts via buhibab). Unlike Reloadly gift cards these are
  * open-amount: `providerAmount` is the voucher's face value in NGN, bounded by the
@@ -120,6 +164,7 @@ export type FulfillmentOrder =
   | GiftCardFulfillmentOrder
   | UtilityFulfillmentOrder
   | HealthcareFulfillmentOrder
+  | HealthPlanFulfillmentOrder
   | VoucherFulfillmentOrder
 
 export interface FulfillmentTransaction {

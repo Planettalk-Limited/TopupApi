@@ -7,6 +7,7 @@ import { CustomerAuthGuard } from '../customers/customer-auth.guard'
 import { AuthenticatedCustomer } from '../customers/customer-jwt'
 import { normalizePromoCode, PromoError, PromoService } from '../promo/promo.service'
 import { HealthcareService } from '../providers/buhibab/healthcare.service'
+import { HealthPlanService } from '../providers/buhibab/health-plan.service'
 import { VoucherService } from '../providers/buhibab/voucher.service'
 import { prepareAndPriceOrder } from './checkout-order'
 import { FulfillmentOrderDto } from './dto/create-intent.dto'
@@ -36,6 +37,7 @@ export class PromoController {
     private readonly promo: PromoService,
     // Optional so existing positional test wiring keeps compiling; Nest always injects it.
     private readonly vouchers?: VoucherService,
+    private readonly healthPlans?: HealthPlanService,
   ) {}
 
   // Each call prices against the provider; also caps code guessing.
@@ -44,7 +46,7 @@ export class PromoController {
   @Post('validate')
   async validate(@CurrentCustomer() customer: AuthenticatedCustomer, @Body() dto: ValidatePromoDto) {
     const { order, currency, subtotal } = await prepareAndPriceOrder(
-      { pricing: this.pricing, healthcare: this.healthcare, vouchers: this.vouchers },
+      { pricing: this.pricing, healthcare: this.healthcare, vouchers: this.vouchers, healthPlans: this.healthPlans },
       dto.order,
       dto.currency,
     )

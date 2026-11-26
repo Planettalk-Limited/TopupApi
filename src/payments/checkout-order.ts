@@ -8,13 +8,15 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common'
-import { isHealthcareEnabled } from '../common/healthcare-enabled'
+import { isHealthcareEnabled, isHealthPlansEnabled } from '../common/healthcare-enabled'
 import { isVouchersEnabled } from '../common/vouchers-enabled'
 import type { HealthcareService } from '../providers/buhibab/healthcare.service'
+import { sameNigerianPhone, type HealthPlanService } from '../providers/buhibab/health-plan.service'
 import type { VoucherService } from '../providers/buhibab/voucher.service'
 import { resolveChargeCurrency } from './charge-currency'
 import type { FulfillmentOrderDto } from './dto/create-intent.dto'
 import { healthcareProductName, healthcareProviderTotal } from './healthcare-order'
+import { healthPlanProductName } from './health-plan-order'
 import { validateFulfillmentOrder } from './order-metadata'
 import { PricingError, type PricingService } from './pricing.service'
 import { voucherProductName } from './voucher-order'
@@ -22,6 +24,8 @@ import type {
   FulfillmentOrder,
   HealthcareDetails,
   HealthcareFulfillmentOrder,
+  HealthPlanDetails,
+  HealthPlanFulfillmentOrder,
   TopupFulfillmentOrder,
   VoucherFulfillmentOrder,
 } from './payments.types'
@@ -93,6 +97,89 @@ export async function buildHealthcareOrder(
   }
 }
 
+/** Shown when a renewal's phone and policy number do not belong together. */
+export const HEALTH_PLAN_NOT_FOUND = "We couldn't find a health plan with that phone number and policy number."
+/** Shown when a new subscription names a number that already has a plan. */
+export const HEALTH_PLAN_ALREADY_SUBSCRIBED =
+  'This phone number already has a health plan. Renew it with its policy number, or use a different number.'
+
+/**
+ * Check a health plan purchase against WellaHealth before any money is held: a number can
+ * hold only one plan, and a renewal's phone and policy number must belong together. buhibab
+ * refuses both cases at purchase too, but by then the customer has entered card details.
+ * Returns the current cover end date for a renewal.
+ */
+export async function assertHealthPlanEligible(
+  healthPlans: HealthPlanService,
+  input: { type: HealthPlanDetails['type']; memberPhone: string; policyNumber?: string },
+): Promise<{ currentEndDate: string | null }> {
+  if (input.type === 'renewal') {
+    const policy = input.policyNumber?.trim()
+    const sub = policy ? await healthPlans.findSubscriptionByPolicy(policy) : null
+    if (!sub || !sameNigerianPhone(sub.phoneNumber, input.memberPhone)) {
+      throw new UnprocessableEntityException(HEALTH_PLAN_NOT_FOUND)
+    }
+    return { currentEndDate: sub.endDate }
+  }
+  if (await healthPlans.findSubscriptionByPhone(input.memberPhone)) {
+    throw new UnprocessableEntityException(HEALTH_PLAN_ALREADY_SUBSCRIBED)
+  }
+  return { currentEndDate: null }
+}
+
+/**
+ * Turn the client's health plan order into the authoritative one. The plan's price and
+ * name come from buhibab; `providerAmount` from the client is only an echo of what the UI
+ * showed, and a mismatch sends the customer back to review.
+ */
+export async function buildHealthPlanOrder(
+  healthPlans: HealthPlanService,
+  input: FulfillmentOrderDto,
+): Promise<HealthPlanFulfillmentOrder> {
+  const hp = input.healthPlan
+  if (!input.productId || !input.phone?.trim() || !hp) {
+    throw new BadRequestException('productId, phone and healthPlan are required for health plans')
+  }
+  const found = await healthPlans.findPlanProduct(input.productId)
+  if (!found) {
+    throw new UnprocessableEntityException('This health plan is no longer available')
+  }
+  if (Math.abs(found.plan.price - input.providerAmount) > 0.01) {
+    throw new ConflictException('The plan price has changed. Please review your order.')
+  }
+
+  const details: HealthPlanDetails = {
+    type: hp.type,
+    buyerPhone: input.phone.trim(),
+    memberPhone: hp.memberPhone.trim(),
+    planName: found.plan.name,
+    ...(hp.type === 'renewal' && hp.policyNumber?.trim() ? { policyNumber: hp.policyNumber.trim() } : {}),
+    ...(hp.type === 'subscription' && hp.member
+      ? {
+          member: {
+            firstName: hp.member.firstName.trim(),
+            lastName: hp.member.lastName.trim(),
+            gender: hp.member.gender,
+            dateOfBirth: hp.member.dateOfBirth.trim(),
+            location: hp.member.location.trim(),
+            ...(hp.member.email?.trim() ? { email: hp.member.email.trim() } : {}),
+          },
+        }
+      : {}),
+  }
+
+  return {
+    productType: 'healthplan',
+    countryCode: input.countryCode,
+    providerAmount: found.plan.price,
+    providerCurrency: input.providerCurrency,
+    productName: healthPlanProductName(details),
+    email: input.email?.trim(),
+    productId: found.plan.id,
+    details,
+  }
+}
+
 /**
  * Turn the client's voucher order into the authoritative one: the brand must still be in
  * buhibab's catalog, and its name comes from there, not from the client. The amount is
@@ -134,12 +221,20 @@ export interface PricedCheckout {
  * HTTP errors create-intent always has.
  */
 export async function prepareAndPriceOrder(
-  deps: { pricing: PricingService; healthcare: HealthcareService; vouchers?: VoucherService },
+  deps: {
+    pricing: PricingService
+    healthcare: HealthcareService
+    vouchers?: VoucherService
+    healthPlans?: HealthPlanService
+  },
   input: FulfillmentOrderDto,
   rawCurrency: string | undefined,
 ): Promise<PricedCheckout> {
   if (input.productType === 'healthcare' && !isHealthcareEnabled()) {
     throw new BadRequestException('Healthcare orders are not available')
+  }
+  if (input.productType === 'healthplan' && (!isHealthPlansEnabled() || !deps.healthPlans)) {
+    throw new BadRequestException('Health plans are not available')
   }
   if (input.productType === 'voucher' && (!isVouchersEnabled() || !deps.vouchers)) {
     throw new BadRequestException('Gift vouchers are not available')
@@ -148,20 +243,29 @@ export async function prepareAndPriceOrder(
   // Healthcare keeps charging in the customer's local currency for now; every other
   // product is limited to the supported display currencies.
   const currency =
-    input.productType === 'healthcare' ? (rawCurrency || 'usd').toLowerCase() : resolveChargeCurrency(rawCurrency)
+    input.productType === 'healthcare' || input.productType === 'healthplan'
+      ? (rawCurrency || 'usd').toLowerCase()
+      : resolveChargeCurrency(rawCurrency)
   // NOTE: any client-supplied `amount` is intentionally not accepted anywhere in
   // this DTO. The charge is computed server-side from the order below so it can
   // never be lower than the value delivered to the provider.
   const order: FulfillmentOrder =
     input.productType === 'healthcare'
       ? await buildHealthcareOrder(deps.healthcare, input)
-      : input.productType === 'voucher' && deps.vouchers
+      : input.productType === 'healthplan' && deps.healthPlans
+        ? await buildHealthPlanOrder(deps.healthPlans, input)
+        : input.productType === 'voucher' && deps.vouchers
         ? await buildVoucherOrder(deps.vouchers, input)
         : (input as unknown as FulfillmentOrder)
 
   const orderError = validateFulfillmentOrder(order)
   if (orderError) {
     throw new BadRequestException(orderError)
+  }
+
+  // After validation, so a malformed phone or policy never reaches WellaHealth.
+  if (order.productType === 'healthplan' && deps.healthPlans && order.details) {
+    await assertHealthPlanEligible(deps.healthPlans, order.details)
   }
 
   // Normalize once, up front, before pricing/signing/metadata all read this field.

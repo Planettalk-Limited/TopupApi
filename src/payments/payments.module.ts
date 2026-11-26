@@ -11,6 +11,7 @@ import { ReloadlyPayBillExecutor } from './executors/reloadly-pay-bill.executor'
 import { PlanetTalkTopupExecutor } from './executors/planettalk-topup.executor'
 import { PlanetTalkPayBillExecutor } from './executors/planettalk-pay-bill.executor'
 import { PlanetTalkHealthcareExecutor } from './executors/planettalk-healthcare.executor'
+import { PlanetTalkHealthPlanExecutor } from './executors/planettalk-health-plan.executor'
 import { PlanetTalkVoucherExecutor } from './executors/planettalk-voucher.executor'
 import { FulfillmentService } from './fulfillment.service'
 import { HealthcareQuoteController } from './healthcare-quote.controller'
@@ -40,6 +41,7 @@ import { StripeService } from './stripe.service'
     PlanetTalkTopupExecutor,
     PlanetTalkPayBillExecutor,
     PlanetTalkHealthcareExecutor,
+    PlanetTalkHealthPlanExecutor,
     PlanetTalkVoucherExecutor,
     FulfillmentService,
     ReconciliationService,

@@ -22,11 +22,12 @@
 // PlanetTalk operators/billers are fetched via the injected `PlanetTalkService` instead
 // of the frontend's `fetchAndBuildOperators`/`fetchAndBuildBillers`.
 
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, Optional } from '@nestjs/common'
 import { ReloadlyService } from '../providers/reloadly/reloadly.service'
 import { PlanetTalkService } from '../providers/buhibab/planettalk.service'
 import { HealthcareService } from '../providers/buhibab/healthcare.service'
 import { VoucherService } from '../providers/buhibab/voucher.service'
+import { HealthPlanService } from '../providers/buhibab/health-plan.service'
 import { healthcareProviderTotal } from './healthcare-order'
 import { resolveProvider } from './order-metadata'
 import { convertCurrency, getStripeLimits } from './static-fx'
@@ -34,6 +35,7 @@ import type {
   FulfillmentOrder,
   GiftCardFulfillmentOrder,
   HealthcareFulfillmentOrder,
+  HealthPlanFulfillmentOrder,
   TopupFulfillmentOrder,
   UtilityFulfillmentOrder,
   VoucherFulfillmentOrder,
@@ -68,6 +70,13 @@ export const HEALTHCARE_MAX_GBP = Number(process.env.HEALTHCARE_MAX_GBP || 50)
 export const HEALTHCARE_MIN_NGN = Number(process.env.HEALTHCARE_MIN_NGN || 5500)
 
 /** NGN still needed to reach HEALTHCARE_MIN_NGN; 0 when the basket qualifies. */
+/**
+ * Per-order cap for health plans, in GBP equivalent. Plans are fixed-price, so this only
+ * guards against a mispriced or unexpectedly large plan (an annual family plan) going on
+ * sale unreviewed. The pharmacy minimum does not apply: the plan price is set upstream.
+ */
+export const HEALTH_PLAN_MAX_GBP = Number(process.env.HEALTH_PLAN_MAX_GBP || 100)
+
 export function healthcareBasketShortfall(basketNgn: number): number {
   return Math.max(0, Math.round((HEALTHCARE_MIN_NGN - basketNgn) * 100) / 100)
 }
@@ -197,7 +206,8 @@ export class PricingService {
     private readonly reloadly: ReloadlyService,
     private readonly planetTalk: PlanetTalkService,
     private readonly healthcare: HealthcareService,
-    private readonly vouchers: VoucherService
+    private readonly vouchers: VoucherService,
+    @Optional() private readonly healthPlans?: HealthPlanService
   ) {}
 
   /** Fetch Reloadly topup operators for a country (mirrors the frontend's fetchReloadlyList). */
@@ -574,6 +584,39 @@ export class PricingService {
   }
 
   /**
+   * Health plans (WellaHealth via buhibab). Fixed price: the plan's NGN value must still be
+   * exactly what the order was built with, then the buhibab product's own FX rate gives our
+   * USD cost and VOUCHER_MARKUP applies, as for pharmacy orders. A plan that has left the
+   * catalog, or whose price has moved either way, is refused rather than bought at a
+   * figure the customer never saw.
+   */
+  async chargeForHealthPlan(planId: number, providerAmountNgn: number, chargeCurrency: string): Promise<number> {
+    if (!this.healthPlans) {
+      throw new PricingError('Health plans are not available', 503)
+    }
+    const found = await this.healthPlans.findPlanProduct(planId)
+    if (!found) {
+      throw new PricingError('This health plan is no longer available', 422)
+    }
+    if (Math.abs(found.plan.price - providerAmountNgn) > 0.01) {
+      throw new PricingError('The plan price has changed. Please review your order.', 422)
+    }
+    const gbp = convertCurrency(found.plan.price, 'NGN', 'GBP')
+    if (!Number.isFinite(gbp) || gbp <= 0 || !(found.fxRate > 0)) {
+      throw new PricingError('Invalid order amount')
+    }
+    if (gbp > HEALTH_PLAN_MAX_GBP * (1 + LIMIT_TOLERANCE)) {
+      throw new PricingError(`Health plans are limited to £${HEALTH_PLAN_MAX_GBP} per order`)
+    }
+    const ourCostUsd = found.plan.price / found.fxRate
+    return roundToCurrencyDecimals(convertCurrency(ourCostUsd * VOUCHER_MARKUP, 'USD', chargeCurrency), chargeCurrency)
+  }
+
+  private priceHealthPlan(order: HealthPlanFulfillmentOrder, chargeCurrency: string): Promise<number> {
+    return this.chargeForHealthPlan(order.productId, order.providerAmount, chargeCurrency)
+  }
+
+  /**
    * Nigerian gift vouchers (SureGifts via buhibab). Open-amount: the face value must be a
    * whole NGN amount within the brand's live bounds (its minimum, and VOUCHER_MAX_NGN as
    * the ceiling — see VoucherService). Like every buhibab product, the brand's
@@ -609,6 +652,10 @@ export class PricingService {
     // Healthcare has its own exposure cap instead of the global band — see HEALTHCARE_MAX_GBP.
     if (order.productType === 'healthcare') {
       return this.priceHealthcare(order, chargeCurrency)
+    }
+    // And health plans — see HEALTH_PLAN_MAX_GBP.
+    if (order.productType === 'healthplan') {
+      return this.priceHealthPlan(order, chargeCurrency)
     }
     // So do vouchers — see VOUCHER_MAX_NGN.
     if (order.productType === 'voucher') {

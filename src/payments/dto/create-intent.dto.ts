@@ -26,9 +26,9 @@ import {
   ValidateNested,
 } from 'class-validator'
 import { HEALTHCARE_MAX_LINES, HEALTHCARE_MAX_QUANTITY } from '../healthcare-order'
-import type { FulfillmentProductType, HealthcareGender } from '../payments.types'
+import type { FulfillmentProductType, HealthcareGender, HealthPlanPurchaseType } from '../payments.types'
 
-const PRODUCT_TYPES: FulfillmentProductType[] = ['topup', 'data', 'giftcard', 'utility', 'healthcare', 'voucher']
+const PRODUCT_TYPES: FulfillmentProductType[] = ['topup', 'data', 'giftcard', 'utility', 'healthcare', 'healthplan', 'voucher']
 const GENDERS: HealthcareGender[] = ['Male', 'Female']
 
 /** Healthcare beneficiary ("patient" upstream). */
@@ -83,6 +83,60 @@ export class HealthcareDrugLineDto {
   @IsString()
   @MaxLength(100)
   dose?: string
+}
+
+/** The new member on a health plan subscription. */
+export class HealthPlanMemberDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  firstName!: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  lastName!: string
+
+  @IsIn(GENDERS, { message: 'gender must be Male or Female' })
+  gender!: HealthcareGender
+
+  /** YYYY-MM-DD. */
+  @IsString()
+  @MaxLength(10)
+  dateOfBirth!: string
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  location!: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(254)
+  email?: string
+}
+
+const HEALTH_PLAN_TYPES: HealthPlanPurchaseType[] = ['subscription', 'renewal']
+
+/** A health plan purchase: which kind, whose number, and the member or the policy. */
+export class HealthPlanOrderDto {
+  @IsIn(HEALTH_PLAN_TYPES, { message: 'type must be subscription or renewal' })
+  type!: HealthPlanPurchaseType
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  memberPhone!: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  policyNumber?: string
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => HealthPlanMemberDto)
+  member?: HealthPlanMemberDto
 }
 
 export class FulfillmentOrderDto {
@@ -177,6 +231,12 @@ export class FulfillmentOrderDto {
   @ValidateNested({ each: true })
   @Type(() => HealthcareDrugLineDto)
   drugs?: HealthcareDrugLineDto[]
+
+  // --- healthplan --- (also uses `productId` = the plan, `email` = buyer, `phone` = buyer phone)
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => HealthPlanOrderDto)
+  healthPlan?: HealthPlanOrderDto
 }
 
 export class CreateIntentDto {

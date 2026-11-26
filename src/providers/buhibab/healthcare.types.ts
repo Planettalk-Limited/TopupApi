@@ -30,3 +30,52 @@ export interface HealthcareDrug {
   price: number
   currency: 'NGN'
 }
+
+// ---------------------------------------------------------------------------
+// Health Plans (WellaHealth insurance-style plans via buhibab). Documented at
+// developers.buhibab.com > Healthcare (added 2026-11-25).
+// ---------------------------------------------------------------------------
+
+/** One entry of `GET /healthcare/plans`. `id` is the buhibab product the plan is bought as. */
+export interface RawHealthPlan {
+  id: number
+  name: string
+  plan_code?: string | null
+  /** Per the docs: "in your company's currency, with your markup applied". */
+  price: number
+  payment_plan?: string | null
+  number_of_months?: number | null
+  dependants?: number | null
+  benefits?: string[] | null
+}
+
+/** What our catalog endpoint returns to the frontend. */
+export interface HealthPlan {
+  id: number
+  name: string
+  planCode: string | null
+  /** NGN value of the plan (buhibab product `value_amount`). */
+  price: number
+  currency: 'NGN'
+  paymentPlan: string | null
+  months: number | null
+  dependants: number | null
+  benefits: string[]
+}
+
+/** `GET /healthcare/plans/subscriptions[...]` -> `data`. */
+export interface RawHealthPlanSubscription {
+  phone_number?: string
+  policy_number?: string
+  status?: string
+  start_date?: string
+  end_date?: string
+}
+
+export interface HealthPlanSubscription {
+  phoneNumber: string | null
+  policyNumber: string
+  status: string | null
+  startDate: string | null
+  endDate: string | null
+}

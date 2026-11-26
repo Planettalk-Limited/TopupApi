@@ -34,6 +34,8 @@ import { ReloadlyPayBillExecutor } from './executors/reloadly-pay-bill.executor'
 import { PlanetTalkTopupExecutor } from './executors/planettalk-topup.executor'
 import { PlanetTalkPayBillExecutor } from './executors/planettalk-pay-bill.executor'
 import { PlanetTalkHealthcareExecutor } from './executors/planettalk-healthcare.executor'
+import { PlanetTalkHealthPlanExecutor } from './executors/planettalk-health-plan.executor'
+import { hydrateHealthPlanOrder } from './health-plan-order'
 import { PlanetTalkVoucherExecutor } from './executors/planettalk-voucher.executor'
 import { MAX_ATTEMPTS } from './fulfillment.constants'
 import { GiftEntitlementService } from '../gift-campaign/gift-entitlement.service'
@@ -48,6 +50,7 @@ import type {
   FulfillmentTransaction,
   GiftCardFulfillmentOrder,
   HealthcareFulfillmentOrder,
+  HealthPlanFulfillmentOrder,
   TopupFulfillmentOrder,
   UtilityFulfillmentOrder,
   VoucherFulfillmentOrder,
@@ -131,7 +134,8 @@ export class FulfillmentService {
     private readonly alert: AlertService,
     private readonly ga: GaMeasurementProtocolService,
     // Optional so the campaign can never be a hard dependency of fulfilment.
-    @Optional() private readonly giftEntitlements?: GiftEntitlementService
+    @Optional() private readonly giftEntitlements?: GiftEntitlementService,
+    @Optional() private readonly planetTalkHealthPlanExecutor?: PlanetTalkHealthPlanExecutor
   ) {}
 
   /**
@@ -282,9 +286,11 @@ export class FulfillmentService {
   }
 
   private hydrateOrder(order: FulfillmentOrder, details: Prisma.JsonValue | null): FulfillmentOrder {
-    if (order.productType !== 'healthcare') return order
+    if (order.productType !== 'healthcare' && order.productType !== 'healthplan') return order
     try {
-      return hydrateHealthcareOrder(order, details)
+      return order.productType === 'healthplan'
+        ? hydrateHealthPlanOrder(order, details)
+        : hydrateHealthcareOrder(order, details)
     } catch (error) {
       if (error instanceof HealthcareIntegrityError) {
         throw new FulfillmentError(error.message, 403)
@@ -300,6 +306,7 @@ export class FulfillmentService {
       order.productType === 'giftcard' ||
       order.productType === 'utility' ||
       order.productType === 'healthcare' ||
+      order.productType === 'healthplan' ||
       order.productType === 'voucher'
 
     if (!isSupported) {
@@ -449,6 +456,11 @@ export class FulfillmentService {
       } else if (order.productType === 'healthcare') {
         // Healthcare is buhibab-only (resolveProvider hard-codes this).
         txn = await this.planetTalkHealthcareExecutor.execute(order as HealthcareFulfillmentOrder, paymentIntentId, orderId)
+      } else if (order.productType === 'healthplan') {
+        if (!this.planetTalkHealthPlanExecutor) {
+          throw Object.assign(new Error('Health plans are not available'), { retryable: true })
+        }
+        txn = await this.planetTalkHealthPlanExecutor.execute(order as HealthPlanFulfillmentOrder, paymentIntentId, orderId)
       } else if (order.productType === 'utility') {
         txn =
           provider === 'planettalk'
@@ -577,7 +589,11 @@ export class FulfillmentService {
                     ? order.recipientEmail
                     : order.productType === 'healthcare' && order.details
                       ? `${order.details.patient.firstName} ${order.details.patient.lastName}`
-                      : undefined,
+                      : order.productType === 'healthplan' && order.details
+                        ? order.details.member
+                          ? `${order.details.member.firstName} ${order.details.member.lastName}`
+                          : order.details.memberPhone
+                        : undefined,
             // Prefer the provider's traceable reference (buhibab `data.reference`,
             // Reloadly `referenceId`) over `transactionId`, which for buhibab is an
             // internal row counter (e.g. "16") that its support cannot look up — the

@@ -8,6 +8,7 @@ import {
   hashHealthcareDetails,
   validateHealthcareOrder,
 } from './healthcare-order'
+import { HEALTH_PLAN_METADATA_PRODUCT_NAME, hashHealthPlanDetails, validateHealthPlanOrder } from './health-plan-order'
 import { validateVoucherOrder } from './voucher-order'
 import type {
   FulfillmentOrder,
@@ -16,6 +17,7 @@ import type {
   FulfillmentTransaction,
   GiftCardFulfillmentOrder,
   HealthcareFulfillmentOrder,
+  HealthPlanFulfillmentOrder,
   TopupFulfillmentOrder,
   UtilityFulfillmentOrder,
   VoucherFulfillmentOrder,
@@ -57,7 +59,7 @@ function str(value: string | number | boolean | undefined | null): string {
 export function resolveProvider(countryCode: string, productType: FulfillmentProductType): FulfillmentProvider {
   if (productType === 'giftcard') return 'reloadly'
   // Pharmacy orders exist only on buhibab — there is no Reloadly equivalent to fall back to.
-  if (productType === 'healthcare') return 'planettalk'
+  if (productType === 'healthcare' || productType === 'healthplan') return 'planettalk'
   // SureGifts vouchers are sold through buhibab only.
   if (productType === 'voucher') return 'planettalk'
   if (countryCode?.toUpperCase() === 'NG' && process.env.TOPUP_PROVIDER_NG === 'planettalk') return 'planettalk'
@@ -91,6 +93,8 @@ export function validateFulfillmentOrder(order: FulfillmentOrder): string | null
     case 'healthcare':
       if (!order.productId) return 'productId is required'
       return validateHealthcareOrder(order)
+    case 'healthplan':
+      return validateHealthPlanOrder(order)
     case 'voucher':
       return validateVoucherOrder(order)
     default:
@@ -153,6 +157,14 @@ export function buildFulfillmentMetadata(
         [META.productId]: str(order.productId),
         [META.detailsHash]: order.details ? hashHealthcareDetails(order.details) : str(order.detailsHash),
       }
+    case 'healthplan':
+      // Member details stay out of Stripe, as for pharmacy orders. Only their hash travels.
+      return {
+        ...base,
+        [META.productName]: HEALTH_PLAN_METADATA_PRODUCT_NAME,
+        [META.productId]: str(order.productId),
+        [META.detailsHash]: order.details ? hashHealthPlanDetails(order.details) : str(order.detailsHash),
+      }
     case 'voucher':
       return {
         ...base,
@@ -210,6 +222,14 @@ export function parseFulfillmentOrder(metadata: Record<string, string>): Fulfill
         productId: parseInt(metadata[META.productId] || '0', 10),
         detailsHash: metadata[META.detailsHash] || undefined,
       } satisfies HealthcareFulfillmentOrder
+    case 'healthplan':
+      // `details` is re-attached from the order row by hydrateHealthPlanOrder.
+      return {
+        ...base,
+        productType: 'healthplan',
+        productId: parseInt(metadata[META.productId] || '0', 10),
+        detailsHash: metadata[META.detailsHash] || undefined,
+      } satisfies HealthPlanFulfillmentOrder
     case 'voucher':
       return {
         ...base,

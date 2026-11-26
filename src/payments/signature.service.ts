@@ -4,6 +4,7 @@
 import { Injectable } from '@nestjs/common'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { hashHealthcareDetails } from './healthcare-order'
+import { hashHealthPlanDetails } from './health-plan-order'
 import type { FulfillmentOrder } from './payments.types'
 
 /**
@@ -62,6 +63,9 @@ function canonicalize(
     // Hash recomputed from the details actually in hand (from the request at mint time,
     // from the order row at fulfilment) — so a row edited after checkout fails here too.
     fields.detailsHash = order.details ? hashHealthcareDetails(order.details) : order.detailsHash
+  } else if (order.productType === 'healthplan') {
+    fields.productId = order.productId
+    fields.detailsHash = order.details ? hashHealthPlanDetails(order.details) : order.detailsHash
   }
 
   // Sort keys so the string is stable regardless of property insertion order.

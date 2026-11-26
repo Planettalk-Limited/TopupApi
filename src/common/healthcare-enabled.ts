@@ -16,3 +16,20 @@ export class HealthcareEnabledGuard implements CanActivate {
     return true
   }
 }
+
+/**
+ * Health plans (WellaHealth subscriptions) are off unless HEALTH_PLANS_ENABLED=true as well
+ * as HEALTHCARE_ENABLED. Must match the frontend's NEXT_PUBLIC_HEALTH_PLANS_ENABLED.
+ */
+export function isHealthPlansEnabled(): boolean {
+  return isHealthcareEnabled() && process.env.HEALTH_PLANS_ENABLED === 'true'
+}
+
+/** 404s a health plan route while health plans are off. */
+@Injectable()
+export class HealthPlansEnabledGuard implements CanActivate {
+  canActivate(): boolean {
+    if (!isHealthPlansEnabled()) throw new NotFoundException()
+    return true
+  }
+}

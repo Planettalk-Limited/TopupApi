@@ -34,9 +34,13 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(value)
 }
 
-/** Deterministic SHA-256 of the details — key order and undefined fields don't matter. */
-export function hashHealthcareDetails(details: HealthcareDetails): string {
+/** Deterministic SHA-256 of order details — key order and undefined fields don't matter. */
+export function hashOrderDetails(details: object): string {
   return createHash('sha256').update(stableStringify(details)).digest('hex')
+}
+
+export function hashHealthcareDetails(details: HealthcareDetails): string {
+  return hashOrderDetails(details)
 }
 
 /** Provider-side value of the order in NGN: sum of pack price x quantity. */

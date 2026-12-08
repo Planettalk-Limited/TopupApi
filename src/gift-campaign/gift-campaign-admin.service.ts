@@ -415,12 +415,12 @@ export class GiftCampaignAdminService {
     kind: NotifyKind,
     reasonCode: string | null,
   ): Promise<boolean> {
-    const rewardGbp = this.entitlements.config().rewardGbp
+    const rewardNgn = this.entitlements.config().voucherAmountNgn
     const base = { to: s.senderEmail, firstName: s.customer.firstName, reference: s.reference }
     const sent =
       kind === 'rejected'
         ? await this.email.sendGiftCampaignEmail({ kind, ...base, reason: customerRejectionReason(reasonCode) })
-        : await this.email.sendGiftCampaignEmail({ kind, ...base, rewardGbp })
+        : await this.email.sendGiftCampaignEmail({ kind, ...base, rewardNgn })
     try {
       await this.prisma.giftCampaignEvent.create({
         data: { submissionId: s.id, type: sent ? 'NOTIFICATION_SENT' : 'NOTIFICATION_FAILED', channel: 'email', note: kind, actorType: 'SYSTEM' },

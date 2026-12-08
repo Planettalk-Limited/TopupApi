@@ -56,11 +56,11 @@ export interface PasswordResetParams {
  * or delivered before fulfilment evidence is recorded.
  */
 export type GiftCampaignEmailParams =
-  | { kind: 'link_issued'; to: string; firstName: string; link: string; expiresAt: Date; rewardGbp: number }
-  | { kind: 'submission_received'; to: string; firstName: string; reference: string; rewardGbp: number }
-  | { kind: 'approved'; to: string; firstName: string; reference: string; rewardGbp: number }
+  | { kind: 'link_issued'; to: string; firstName: string; link: string; expiresAt: Date; rewardNgn: number }
+  | { kind: 'submission_received'; to: string; firstName: string; reference: string; rewardNgn: number }
+  | { kind: 'approved'; to: string; firstName: string; reference: string; rewardNgn: number }
   | { kind: 'rejected'; to: string; firstName: string; reference: string; reason: string | null }
-  | { kind: 'fulfilled'; to: string; firstName: string; reference: string; rewardGbp: number }
+  | { kind: 'fulfilled'; to: string; firstName: string; reference: string; rewardNgn: number }
 
 export interface AdminPasswordResetParams {
   to: string
@@ -344,11 +344,11 @@ export class CustomerEmailService {
     text: string[]
   } {
     const hi = `Hi ${params.firstName},`
-    const gbp = (n: number) => `£${Number.isInteger(n) ? n : n.toFixed(2)}`
+    const ngn = (n: number) => `₦${Math.round(n).toLocaleString('en-GB')}`
     switch (params.kind) {
       case 'link_issued': {
         const until = params.expiresAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' })
-        const intro = `Thanks for your PlanetTalk top-up. You may be able to send a ${gbp(params.rewardGbp)} gift voucher to a loved one in Nigeria.`
+        const intro = `Thanks for your PlanetTalk top-up. You may be able to send a ${ngn(params.rewardNgn)} gift voucher to a loved one in Nigeria.`
         const how = "Use your personal link below to tell us who you'd like to gift. We'll check your details against the campaign requirements, and the voucher is only confirmed once those checks are complete."
         const expiry = `Your link works once and expires on ${until}. It is personal to you - please don't share it.`
         return {
@@ -367,7 +367,7 @@ export class CustomerEmailService {
         }
       }
       case 'submission_received': {
-        const body = `Thanks for submitting your gift details. We've received your information and will review it against the campaign requirements. Your ${gbp(params.rewardGbp)} gift voucher is not confirmed until eligibility checks are complete. We'll contact you with the next update.`
+        const body = `Thanks for submitting your gift details. We've received your information and will review it against the campaign requirements. Your ${ngn(params.rewardNgn)} gift voucher is not confirmed until eligibility checks are complete. We'll contact you with the next update.`
         const ref = `Your submission reference is ${params.reference}.`
         return {
           subject: `We've received your gift details (${params.reference})`,
@@ -377,7 +377,7 @@ export class CustomerEmailService {
         }
       }
       case 'approved': {
-        const body = `Good news! Your gift registration has been approved. PlanetTalk will now contact your nominated recipient using the details provided to arrange delivery or collection of the ${gbp(params.rewardGbp)} voucher. We'll let you know once fulfilment is complete.`
+        const body = `Good news! Your gift registration has been approved. PlanetTalk will now contact your nominated recipient using the details provided to arrange delivery or collection of the ${ngn(params.rewardNgn)} voucher. We'll let you know once fulfilment is complete.`
         return {
           subject: `Your gift registration has been approved (${params.reference})`,
           title: 'Gift registration approved',
@@ -397,7 +397,7 @@ export class CustomerEmailService {
         }
       }
       case 'fulfilled': {
-        const body = `Your ${gbp(params.rewardGbp)} PlanetTalk gift voucher has been successfully delivered to your nominated recipient in Nigeria. Thank you for using PlanetTalk to support your loved ones back home.`
+        const body = `Your ${ngn(params.rewardNgn)} PlanetTalk gift voucher has been successfully delivered to your nominated recipient in Nigeria. Thank you for using PlanetTalk to support your loved ones back home.`
         return {
           subject: 'Your gift has been delivered',
           title: 'Your gift has been delivered',

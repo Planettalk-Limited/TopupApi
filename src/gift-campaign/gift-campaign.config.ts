@@ -4,7 +4,6 @@
 // markets, limits, voucher brand/denomination) is an env var with a conservative default,
 // so the campaign can be tuned without a deploy of new code. The campaign is OFF unless
 // GIFT_CAMPAIGN_ENABLED=true.
-import { convertCurrency } from '../payments/static-fx'
 
 export interface GiftCampaignConfig {
   enabled: boolean
@@ -32,7 +31,7 @@ export interface GiftCampaignConfig {
   rewardGbp: number
   /** buhibab (SureGifts) voucher product the reward is issued as. */
   voucherProductId: number | null
-  /** Face value in whole naira. Defaults to rewardGbp converted at the static FX table. */
+  /** Face value in whole naira, shown to customers and bought from buhibab. Defaults to ₦10,000. */
   voucherAmountNgn: number
   /** buhibab requires an email on every purchase; used when the recipient gave none. */
   fulfilmentEmail: string | null
@@ -63,8 +62,6 @@ const num = (v: string | undefined, fallback: number): number => {
 export function readGiftCampaignConfig(env: Record<string, string | undefined> = process.env): GiftCampaignConfig {
   const rewardGbp = num(env.GIFT_CAMPAIGN_REWARD_GBP, 10)
   const productId = num(env.GIFT_CAMPAIGN_VOUCHER_PRODUCT_ID, NaN)
-  // buhibab takes whole naira; round to the nearest 100 so the face value reads cleanly.
-  const defaultNgn = Math.round(convertCurrency(rewardGbp, 'GBP', 'NGN') / 100) * 100
   const fulfilmentEmail = env.GIFT_CAMPAIGN_FULFILMENT_EMAIL?.trim() || null
   return {
     enabled: env.GIFT_CAMPAIGN_ENABLED === 'true',
@@ -86,7 +83,7 @@ export function readGiftCampaignConfig(env: Record<string, string | undefined> =
     privacyUrl: env.GIFT_CAMPAIGN_PRIVACY_URL?.trim() || null,
     rewardGbp,
     voucherProductId: Number.isInteger(productId) && productId > 0 ? productId : null,
-    voucherAmountNgn: Math.round(num(env.GIFT_CAMPAIGN_VOUCHER_AMOUNT_NGN, defaultNgn)),
+    voucherAmountNgn: Math.round(num(env.GIFT_CAMPAIGN_VOUCHER_AMOUNT_NGN, 10000)),
     fulfilmentEmail,
     linkLocale: env.GIFT_CAMPAIGN_LINK_LOCALE?.trim() || 'en',
     supportEmail: 'care@planettalk.com',

@@ -124,7 +124,7 @@ export class GiftEntitlementService {
       firstName: customer.firstName,
       link: this.linkFor(entitlement),
       expiresAt: entitlement.expiresAt,
-      rewardGbp: config.rewardGbp,
+      rewardNgn: config.voucherAmountNgn,
     })
     try {
       await this.prisma.giftCampaignEntitlement.update({

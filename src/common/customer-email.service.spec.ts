@@ -19,6 +19,20 @@ function withStubbedMailgunClient(service: CustomerEmailService, create: jest.Mo
 }
 
 describe('CustomerEmailService', () => {
+  it('states the gift campaign voucher in naira', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 'msg-gift' })
+    const service = new CustomerEmailService(buildConfig())
+    withStubbedMailgunClient(service, create)
+
+    await service.sendGiftCampaignEmail({ kind: 'approved', to: 'sender@example.com', firstName: 'Ada', reference: 'GFT-1', rewardNgn: 10000 })
+
+    const [, message] = create.mock.calls[0]
+    for (const body of [message.text, message.html]) {
+      expect(body).toContain('₦10,000')
+      expect(body).not.toContain('£')
+    }
+  })
+
   it('builds the message with the PlanetTalk from/subject/reply-to, care@ contact, and a token+units line when present', async () => {
     const create = jest.fn().mockResolvedValue({ id: 'msg-1' })
     const service = new CustomerEmailService(buildConfig())

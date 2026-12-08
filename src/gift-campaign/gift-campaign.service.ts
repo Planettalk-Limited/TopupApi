@@ -84,6 +84,7 @@ export class GiftCampaignService {
       expiresAt: row.expiresAt.toISOString(),
       campaignEndsAt: config.endsAt?.toISOString() ?? null,
       rewardGbp: config.rewardGbp,
+      rewardNgn: config.voucherAmountNgn,
       termsVersion: config.termsVersion,
       termsUrl: config.termsUrl,
       privacyUrl: config.privacyUrl,
@@ -209,7 +210,7 @@ export class GiftCampaignService {
       to: s.senderEmail,
       firstName: row.customer.firstName,
       reference: created.reference,
-      rewardGbp: config.rewardGbp,
+      rewardNgn: config.voucherAmountNgn,
     })
     await this.recordNotification(created.id, 'submission_received', sent)
 
@@ -227,6 +228,7 @@ export class GiftCampaignService {
     return {
       enabled: config.enabled,
       rewardGbp: config.rewardGbp,
+      rewardNgn: config.voucherAmountNgn,
       entitlements: rows.map((row) => {
         const state = this.stateOf(row)
         return {

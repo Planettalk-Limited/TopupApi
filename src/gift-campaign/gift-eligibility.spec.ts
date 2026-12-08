@@ -28,8 +28,7 @@ describe('gift campaign config', () => {
     expect(c.minTopupGbp).toBe(10)
     expect(c.rewardGbp).toBe(10)
     expect(c.senderCountries).toEqual([])
-    expect(Number.isInteger(c.voucherAmountNgn)).toBe(true)
-    expect(c.voucherAmountNgn % 100).toBe(0)
+    expect(c.voucherAmountNgn).toBe(10000)
   })
 
   it('parses lists, dates and numbers', () => {

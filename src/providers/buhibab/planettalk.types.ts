@@ -37,6 +37,12 @@ export interface PlanetTalkProduct {
   additional_fields: PlanetTalkAdditionalField[]
   /** Provider categories, e.g. ["Groceries"]; sent for gift vouchers since 2026-10-19. */
   operator_categories?: string[]
+  /**
+   * Where a gift card can be redeemed, in the merchant's own wording (an `address` can be a
+   * website or contact instructions; `state` can be null). Sent since 2026-12-10. Empty for
+   * other products and for cards with no listed locations, which does not mean "anywhere".
+   */
+  redemption_locations?: { address: string; state: string | null }[]
 }
 
 export interface PlanetTalkSubService {

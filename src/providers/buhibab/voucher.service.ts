@@ -71,6 +71,33 @@ export interface Voucher {
   currency: 'NGN'
   /** NGN per USD for this product (`value_amount / price`), as for every buhibab product. */
   fxRate: number
+  /**
+   * Where the voucher can be redeemed, as buhibab lists it. Empty when none are listed,
+   * which does not mean it is accepted everywhere.
+   */
+  redemptionLocations: RedemptionLocation[]
+}
+
+export interface RedemptionLocation {
+  address: string
+  state: string | null
+}
+
+/** buhibab's redemption locations, trimmed, without blanks or repeats. */
+export function redemptionLocations(raw: unknown): RedemptionLocation[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: RedemptionLocation[] = []
+  for (const loc of raw) {
+    const address = typeof loc?.address === 'string' ? loc.address.trim() : ''
+    if (!address) continue
+    const state = typeof loc?.state === 'string' && loc.state.trim() ? loc.state.trim() : null
+    const key = `${address.toLowerCase()}|${(state ?? '').toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ address, state })
+  }
+  return out
 }
 
 function toVoucher(p: PlanetTalkProduct): Voucher | null {
@@ -92,6 +119,7 @@ function toVoucher(p: PlanetTalkProduct): Voucher | null {
     maxAmount,
     currency: 'NGN',
     fxRate: p.value_amount / p.price,
+    redemptionLocations: redemptionLocations(p.redemption_locations),
   }
 }
 

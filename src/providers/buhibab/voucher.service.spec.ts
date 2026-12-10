@@ -79,7 +79,29 @@ describe('VoucherService', () => {
       maxAmount: VOUCHER_MAX_NGN,
       currency: 'NGN',
       fxRate: 500 / 0.33,
+      redemptionLocations: [],
     })
+  })
+
+  it('passes on the redemption locations, cleaned up', async () => {
+    const { svc } = service([
+      product({
+        name: 'Filmhouse Cinemas',
+        redemption_locations: [
+          { address: ' Twin Waters Oniru Lagos ', state: 'Lagos' },
+          { address: 'Twin Waters Oniru Lagos', state: 'lagos' },
+          { address: 'www.example.com', state: null },
+          { address: '  ', state: 'Lagos' },
+          { address: 'Leisure Mall Surulere', state: ' ' },
+        ],
+      }),
+    ])
+    const [v] = await svc.listVouchers()
+    expect(v.redemptionLocations).toEqual([
+      { address: 'Twin Waters Oniru Lagos', state: 'Lagos' },
+      { address: 'www.example.com', state: null },
+      { address: 'Leisure Mall Surulere', state: null },
+    ])
   })
 
   it('uses the product image as the logo, never the operator logo', async () => {

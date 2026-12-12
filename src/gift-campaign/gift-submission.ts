@@ -114,6 +114,8 @@ export type GiftFlag =
   | 'RECIPIENT_IS_SENDER'
   | 'SENDER_DETAILS_CHANGED'
   | 'QUALIFYING_ORDER_NOT_SETTLED'
+  /** Open-page registration: the app top-up is not visible to us; check it before approving. */
+  | 'APP_TOPUP_UNVERIFIED'
 
 export interface FlagContext {
   submission: NormalisedSubmission

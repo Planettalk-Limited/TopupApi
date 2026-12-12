@@ -33,16 +33,16 @@ enum CreditbackClaimStatus {
 // account and apply the monthly creditback credit — see TopupApp's
 // terms-and-conditions §11 for the programme rules.
 model CreditbackClaim {
-  id                  String                 @id @default(uuid())
+  id                  String                @id @default(uuid())
   phone               String
   countryCode         CreditbackCountry
   email               String
-  transactionValue    Decimal                @db.Decimal(12, 2)
+  transactionValue    Decimal               @db.Decimal(12, 2)
   transactionCurrency String
   transactionId       String? // Stripe PaymentIntent id, if available
   locale              String?
-  status              CreditbackClaimStatus  @default(NEW)
-  createdAt           DateTime               @default(now())
+  status              CreditbackClaimStatus @default(NEW)
+  createdAt           DateTime              @default(now())
 
   @@index([email])
   @@index([status])
@@ -92,8 +92,8 @@ enum FulfillmentStatus {
 }
 
 model Order {
-  id                  String       @id @default(uuid())
-  paymentIntentId     String       @unique
+  id                  String      @id @default(uuid())
+  paymentIntentId     String      @unique
   productType         ProductType
   provider            Provider
   countryCode         String
@@ -107,13 +107,13 @@ model Order {
   productName         String?
   // Money — providerAmount is what the recipient receives; chargeAmount is
   // what Stripe charged the customer (provider cost * markup, FX-converted).
-  providerAmount      Decimal      @db.Decimal(14, 2)
+  providerAmount      Decimal     @db.Decimal(14, 2)
   providerCurrency    String
-  chargeAmount        Decimal      @db.Decimal(14, 2)
+  chargeAmount        Decimal     @db.Decimal(14, 2)
   chargeCurrency      String
-  status              OrderStatus  @default(CREATED)
-  refunded            Boolean      @default(false)
-  disputed            Boolean      @default(false)
+  status              OrderStatus @default(CREATED)
+  refunded            Boolean     @default(false)
+  disputed            Boolean     @default(false)
   // Analytics attribution captured in the browser at checkout and replayed server-side
   // once the order reaches PAID (see GaMeasurementProtocolService). Deliberately kept
   // OUT of the signed fulfilment metadata: advisory-only, and must never influence
@@ -131,11 +131,11 @@ model Order {
   // is unchanged and leaves them null. subtotalAmount is the server price BEFORE the
   // promo discount; chargeAmount above is what was actually charged (subtotal - discount).
   customerId          String?
-  customer            Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customer            Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   promoCodeId         String?
-  promoCode           PromoCode?   @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
-  discountAmount      Decimal?     @db.Decimal(14, 2)
-  subtotalAmount      Decimal?     @db.Decimal(14, 2)
+  promoCode           PromoCode?  @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  discountAmount      Decimal?    @db.Decimal(14, 2)
+  subtotalAmount      Decimal?    @db.Decimal(14, 2)
   // Gift-voucher fraud limits (voucher-limits.ts): the buyer's email, set at checkout,
   // and the paying card's Stripe fingerprint, set at fulfilment. Vouchers only.
   buyerEmail          String?
@@ -143,18 +143,18 @@ model Order {
   // Free checkout (100% promo, no Stripe). paymentIntentId is then our own "free_<uuid>"
   // reference, and the order to fulfil is kept here, written only by our own checkout
   // route, since there is no Stripe metadata to read it back from.
-  freeCheckout        Boolean      @default(false)
+  freeCheckout        Boolean     @default(false)
   fulfillmentMetadata Json?
-  createdAt           DateTime     @default(now())
-  updatedAt           DateTime     @updatedAt
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
-  fulfillment         Fulfillment?
-  providerCallLogs    ProviderCallLog[]
-  promoRedemption     PromoRedemption?
+  fulfillment      Fulfillment?
+  providerCallLogs ProviderCallLog[]
+  promoRedemption  PromoRedemption?
   // Gift campaign: the entitlement this order earned (qualifying top-up), or the
   // submission whose reward voucher this order delivered (admin-issued, unpaid).
-  giftEntitlement     GiftCampaignEntitlement?
-  giftSubmission      GiftCampaignSubmission? @relation("GiftVoucherOrder")
+  giftEntitlement  GiftCampaignEntitlement?
+  giftSubmission   GiftCampaignSubmission?  @relation("GiftVoucherOrder")
 
   @@index([status])
   @@index([customerId])
@@ -186,18 +186,18 @@ model Fulfillment {
 }
 
 model ProviderCallLog {
-  id            String   @id @default(uuid())
-  orderId       String?
-  order         Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  provider      Provider
-  endpoint      String
-  method        String
+  id             String   @id @default(uuid())
+  orderId        String?
+  order          Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  provider       Provider
+  endpoint       String
+  method         String
   requestSummary String? // redacted/summarised request (no secrets)
   responseStatus Int?
-  success       Boolean
-  latencyMs     Int?
-  error         String?
-  createdAt     DateTime @default(now())
+  success        Boolean
+  latencyMs      Int?
+  error          String?
+  createdAt      DateTime @default(now())
 
   @@index([orderId])
   @@index([provider])
@@ -225,10 +225,10 @@ model AdminUser {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  auditLogs    AdminAuditLog[]
-  jobPostings  JobPosting[]
-  resetTokens  AdminPasswordResetToken[]
-  giftAssignments GiftCampaignSubmission[] @relation("GiftAssignee")
+  auditLogs       AdminAuditLog[]
+  jobPostings     JobPosting[]
+  resetTokens     AdminPasswordResetToken[]
+  giftAssignments GiftCampaignSubmission[]  @relation("GiftAssignee")
   giftEvents      GiftCampaignEvent[]
 
   @@map("admin_users")
@@ -299,7 +299,7 @@ model JobPosting {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
-  applications     JobApplication[]
+  applications JobApplication[]
 
   @@index([status])
   @@map("job_postings")
@@ -396,12 +396,12 @@ model Customer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  tokens            CustomerToken[]
-  beneficiaries     Beneficiary[]
-  orders            Order[]
-  promoRedemptions  PromoRedemption[]
-  giftEntitlements  GiftCampaignEntitlement[]
-  giftSubmissions   GiftCampaignSubmission[]
+  tokens           CustomerToken[]
+  beneficiaries    Beneficiary[]
+  orders           Order[]
+  promoRedemptions PromoRedemption[]
+  giftEntitlements GiftCampaignEntitlement[]
+  giftSubmissions  GiftCampaignSubmission[]
 
   @@map("customers")
 }
@@ -440,29 +440,29 @@ model Beneficiary {
 }
 
 model PromoCode {
-  id               String            @id @default(uuid())
-  code             String            @unique // stored upper-cased
-  description      String?
-  discountType     PromoDiscountType
+  id                String            @id @default(uuid())
+  code              String            @unique // stored upper-cased
+  description       String?
+  discountType      PromoDiscountType
   // PERCENT: 0-100. FIXED_GBP: GBP amount, converted to the charge currency at checkout.
-  value            Decimal           @db.Decimal(10, 2)
-  maxDiscountGbp   Decimal?          @db.Decimal(10, 2)
-  minOrderGbp      Decimal?          @db.Decimal(10, 2)
+  value             Decimal           @db.Decimal(10, 2)
+  maxDiscountGbp    Decimal?          @db.Decimal(10, 2)
+  minOrderGbp       Decimal?          @db.Decimal(10, 2)
   // Lower-case product types (topup, data, giftcard, utility, healthcare); empty = all.
-  productTypes     String[]          @default([])
-  startsAt         DateTime?
-  endsAt           DateTime?
-  maxRedemptions   Int?
-  perCustomerLimit Int               @default(1)
-  active           Boolean           @default(true)
+  productTypes      String[]          @default([])
+  startsAt          DateTime?
+  endsAt            DateTime?
+  maxRedemptions    Int?
+  perCustomerLimit  Int               @default(1)
+  active            Boolean           @default(true)
   // Opt-in: only these codes may discount an order all the way to £0. Such orders skip
   // Stripe entirely (free checkout); every other code keeps leaving Stripe's minimum charge.
-  allowFullDiscount Boolean          @default(false)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  allowFullDiscount Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
-  redemptions      PromoRedemption[]
-  orders           Order[]
+  redemptions PromoRedemption[]
+  orders      Order[]
 
   @@map("promo_codes")
 }
@@ -544,16 +544,22 @@ model GiftCampaignEntitlement {
 }
 
 model GiftCampaignSubmission {
-  id                    String                  @id @default(uuid())
+  id                    String                   @id @default(uuid())
   // Short, human-quotable reference for support (e.g. GFT-7K3M9Q2W).
-  reference             String                  @unique
+  reference             String                   @unique
   campaignKey           String
-  // UNIQUE: one submission per link.
-  entitlementId         String                  @unique
-  entitlement           GiftCampaignEntitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
-  customerId            String
-  customer              Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  // Sender (prefilled from the account, editable)
+  // LINK: from a customer's emailed link (entitlementId + customerId set).
+  // OPEN: from the public registration page, for top-ups made in the PlanetTalk app, which
+  // this API never sees (no entitlement, no customer; ops verify the top-up by hand).
+  source                String                   @default("LINK")
+  // UNIQUE: one submission per link. Null for OPEN submissions.
+  entitlementId         String?                  @unique
+  entitlement           GiftCampaignEntitlement? @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  customerId            String?
+  customer              Customer?                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  // OPEN only: "<campaignKey>:<senderPhone>". UNIQUE, so each app number registers once.
+  openKey               String?                  @unique
+  // Sender (LINK: prefilled from the account, editable; OPEN: senderPhone is the app number topped up from)
   senderName            String
   senderEmail           String
   senderPhone           String // E.164
@@ -568,23 +574,23 @@ model GiftCampaignSubmission {
   termsVersion          String
   termsAcceptedAt       DateTime
   // Review
-  status                GiftSubmissionStatus    @default(SUBMITTED)
+  status                GiftSubmissionStatus     @default(SUBMITTED)
   reasonCode            String? // latest rejection/escalation/cancellation reason
   reasonNote            String?
-  flags                 String[]                @default([])
+  flags                 String[]                 @default([])
   eligibilityResult     String // PASSED | NEEDS_REVIEW
   assignedAdminId       String?
-  assignedAdmin         AdminUser?              @relation("GiftAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  assignedAdmin         AdminUser?               @relation("GiftAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
   // Fulfilment. The voucher itself (code/PIN) lives only in that order's Fulfillment.meta.
-  voucherOrderId        String?                 @unique
-  voucherOrder          Order?                  @relation("GiftVoucherOrder", fields: [voucherOrderId], references: [id], onDelete: SetNull)
+  voucherOrderId        String?                  @unique
+  voucherOrder          Order?                   @relation("GiftVoucherOrder", fields: [voucherOrderId], references: [id], onDelete: SetNull)
   voucherReference      String?
   voucherIssuedAt       DateTime?
   approvedAt            DateTime?
   fulfilledAt           DateTime?
   senderNotifiedAt      DateTime?
-  createdAt             DateTime                @default(now())
-  updatedAt             DateTime                @updatedAt
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
 
   events GiftCampaignEvent[]
 

@@ -4,6 +4,7 @@ import { CustomerAuthGuard } from '../customers/customer-auth.guard'
 import { CurrentCustomer } from '../customers/current-customer.decorator'
 import type { AuthenticatedCustomer } from '../customers/customer-jwt'
 import { GiftCampaignService } from './gift-campaign.service'
+import { GiftOpenRegistrationService } from './gift-open-registration.service'
 import { SubmitGiftDto } from './dto/gift-campaign.dto'
 
 /**
@@ -29,6 +30,31 @@ export class GiftCampaignController {
   @Header('Cache-Control', 'no-store')
   submit(@Param('token') token: string, @Body() dto: SubmitGiftDto) {
     return this.gifts.submit(token, dto)
+  }
+}
+
+/**
+ * The open registration page (/gift, no token): for top-ups made in the PlanetTalk app,
+ * which this API never sees. One registration per sender phone; ops verify the top-up
+ * before approving, so throttled as tightly as the link endpoints.
+ */
+@Controller('gift-campaign/open')
+export class OpenGiftCampaignController {
+  constructor(private readonly open: GiftOpenRegistrationService) {}
+
+  @Get()
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  @Header('Cache-Control', 'no-store')
+  view() {
+    return this.open.view()
+  }
+
+  @Post('submission')
+  @HttpCode(201)
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Header('Cache-Control', 'no-store')
+  submit(@Body() dto: SubmitGiftDto) {
+    return this.open.submit(dto)
   }
 }
 

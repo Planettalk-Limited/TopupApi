@@ -39,6 +39,7 @@ const EXPORT_COLUMNS: CsvColumn<SubmissionRow>[] = [
   ['reasonCode', (r) => r.reasonCode],
   ['eligibilityResult', (r) => r.eligibilityResult],
   ['flags', (r) => r.flags],
+  ['source', (r) => r.source],
   ['qualifyingOrderId', (r) => r.entitlement?.orderId],
   ['senderName', (r) => r.senderName],
   ['senderEmail', (r) => r.senderEmail],
@@ -411,12 +412,14 @@ export class GiftCampaignAdminService {
   }
 
   private async notifySender(
-    s: { id: string; senderEmail: string; reference: string; customer: { firstName: string } },
+    s: { id: string; senderEmail: string; senderName: string; reference: string; customer: { firstName: string } | null },
     kind: NotifyKind,
     reasonCode: string | null,
   ): Promise<boolean> {
     const rewardNgn = this.entitlements.config().voucherAmountNgn
-    const base = { to: s.senderEmail, firstName: s.customer.firstName, reference: s.reference }
+    // Open-page registrations have no website account: greet them by the name they gave.
+    const firstName = s.customer?.firstName || s.senderName.split(' ')[0]
+    const base = { to: s.senderEmail, firstName, reference: s.reference }
     const sent =
       kind === 'rejected'
         ? await this.email.sendGiftCampaignEmail({ kind, ...base, reason: customerRejectionReason(reasonCode) })

@@ -7,6 +7,11 @@
 
 export interface GiftCampaignConfig {
   enabled: boolean
+  /**
+   * The public registration page (/gift, no token) for top-ups made in the PlanetTalk app.
+   * Needs `enabled` too, and closes at `endsAt`. GIFT_CAMPAIGN_OPEN_LINK=true.
+   */
+  openLinkEnabled: boolean
   /** Stored on every row, so a later re-run of the campaign keeps its own limits. */
   campaignKey: string
   startsAt: Date | null
@@ -65,6 +70,7 @@ export function readGiftCampaignConfig(env: Record<string, string | undefined> =
   const fulfilmentEmail = env.GIFT_CAMPAIGN_FULFILMENT_EMAIL?.trim() || null
   return {
     enabled: env.GIFT_CAMPAIGN_ENABLED === 'true',
+    openLinkEnabled: env.GIFT_CAMPAIGN_OPEN_LINK === 'true',
     campaignKey: env.GIFT_CAMPAIGN_KEY?.trim() || 'gift-nigeria-2026',
     startsAt: date(env.GIFT_CAMPAIGN_STARTS_AT),
     endsAt: date(env.GIFT_CAMPAIGN_ENDS_AT),

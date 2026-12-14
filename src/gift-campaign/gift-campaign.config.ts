@@ -84,7 +84,7 @@ export function readGiftCampaignConfig(env: Record<string, string | undefined> =
     maxPerCustomer: Math.max(1, Math.floor(num(env.GIFT_CAMPAIGN_MAX_PER_CUSTOMER, 1))),
     linkTtlDays: Math.max(1, num(env.GIFT_CAMPAIGN_LINK_TTL_DAYS, 30)),
     submissionGraceDays: Math.max(0, num(env.GIFT_CAMPAIGN_SUBMISSION_GRACE_DAYS, 7)),
-    termsVersion: env.GIFT_CAMPAIGN_TERMS_VERSION?.trim() || 'draft-2026-11',
+    termsVersion: env.GIFT_CAMPAIGN_TERMS_VERSION?.trim() || 'voucher-campaign-2026-12',
     termsUrl: env.GIFT_CAMPAIGN_TERMS_URL?.trim() || null,
     privacyUrl: env.GIFT_CAMPAIGN_PRIVACY_URL?.trim() || null,
     rewardGbp,

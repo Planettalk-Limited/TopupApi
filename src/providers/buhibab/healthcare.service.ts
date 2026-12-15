@@ -107,11 +107,25 @@ export class HealthcareService {
 
   /**
    * The provider's drug records carry no id, so the exact `drugName` is the key. Searching
-   * by the full name was verified to return that exact record.
+   * by the full name does NOT always return that record: buhibab's search answers most
+   * multi-word queries with a single, different match (December 2026, "EMZOR PARACETAMOL
+   * SYRUP 60ML" -> only "EMZOR PARACETAMOL DROP"), so customers could add items they could
+   * never check out. When the full name misses, each word of the name is searched in turn
+   * (single words return the full list) until the exact name turns up. Only an exact name
+   * match is ever priced.
    */
   async findDrug(drugName: string): Promise<HealthcareDrug | null> {
-    const results = await this.searchDrugs(drugName)
-    return results.find((d) => d.drugName === drugName) ?? null
+    const name = (drugName ?? '').trim()
+    if (name.length < DRUG_SEARCH_MIN_LENGTH) return null
+    const queries = [name]
+    for (const word of name.split(/\s+/)) {
+      if (word.length >= DRUG_SEARCH_MIN_LENGTH && !queries.includes(word)) queries.push(word)
+    }
+    for (const query of queries) {
+      const match = (await this.searchDrugs(query)).find((d) => d.drugName === name)
+      if (match) return match
+    }
+    return null
   }
 
   /**

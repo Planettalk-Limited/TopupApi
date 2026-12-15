@@ -92,6 +92,39 @@ describe('HealthcareService', () => {
     })
   })
 
+  describe('findDrug', () => {
+    const drop = { drugName: 'EMZOR PARACETAMOL DROP', packSize: 1, drugPrice: 1392, unitPrice: 1392 }
+    const syrup = { drugName: 'EMZOR PARACETAMOL SYRUP 60ML', packSize: 1, drugPrice: 1694, unitPrice: 1694 }
+    const queryOf = (call: unknown[]) => new URL(String(call[0])).searchParams.get('query')
+
+    it('uses the full-name search when it returns the exact record', async () => {
+      const fetch = jest.fn().mockResolvedValue(response(200, { data: [drop] }))
+      const { service } = makeService({ fetch })
+      expect((await service.findDrug('EMZOR PARACETAMOL DROP'))?.price).toBe(1392)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('falls back to single-word searches when the full name returns a different drug', async () => {
+      // buhibab: full name -> only the drop; "EMZOR" -> the whole range.
+      const fetch = jest
+        .fn()
+        .mockResolvedValueOnce(response(200, { data: [drop] }))
+        .mockResolvedValueOnce(response(200, { data: [drop, syrup] }))
+      const { service } = makeService({ fetch })
+      const found = await service.findDrug('EMZOR PARACETAMOL SYRUP 60ML')
+      expect(found?.drugName).toBe('EMZOR PARACETAMOL SYRUP 60ML')
+      expect(found?.price).toBe(1694)
+      expect(fetch.mock.calls.map(queryOf)).toEqual(['EMZOR PARACETAMOL SYRUP 60ML', 'EMZOR'])
+    })
+
+    it('returns null when no search finds the exact name, skipping words shorter than the minimum', async () => {
+      const fetch = jest.fn().mockResolvedValue(response(200, { data: [drop] }))
+      const { service } = makeService({ fetch })
+      expect(await service.findDrug('EMZOR PARACETAMOL X 96')).toBeNull()
+      expect(fetch.mock.calls.map(queryOf)).toEqual(['EMZOR PARACETAMOL X 96', 'EMZOR', 'PARACETAMOL'])
+    })
+  })
+
   describe('pharmacy product', () => {
     const products = (...groups: Array<[string, Array<Record<string, unknown>>]>) => ({
       message: 'ok',

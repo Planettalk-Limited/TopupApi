@@ -227,7 +227,13 @@ export class FulfillmentService {
       paidTransition,
       // Fraud cap first: nothing is bought from buhibab for a buyer or card over it.
       voucherCheck: async (voucherOrder) => {
-        await this.assertVoucherLimit(voucherOrder, orderRow.id, paymentIntentId, await this.cardFingerprint(pi))
+        await this.assertVoucherLimit(
+          voucherOrder,
+          orderRow.id,
+          paymentIntentId,
+          await this.cardFingerprint(pi),
+          orderRow.customerId,
+        )
       },
       // Not amount_received: the hold is captured after the receipt email, so it is still 0.
       confirmationAmount: fromStripeAmount(securedAmount(pi), pi.currency),
@@ -274,7 +280,8 @@ export class FulfillmentService {
       reference: orderRow.paymentIntentId,
       paidTransition,
       // No card behind a free order: the per-buyer-email daily cap is what applies.
-      voucherCheck: (voucherOrder) => this.assertVoucherLimit(voucherOrder, orderRow.id, orderRow.paymentIntentId, null),
+      voucherCheck: (voucherOrder) =>
+        this.assertVoucherLimit(voucherOrder, orderRow.id, orderRow.paymentIntentId, null, orderRow.customerId),
       confirmationAmount: 0,
       confirmationCurrency: orderRow.chargeCurrency.toUpperCase(),
       afterDelivered: async () => {},
@@ -645,6 +652,7 @@ export class FulfillmentService {
     orderId: string,
     paymentIntentId: string,
     cardFingerprint: string | null,
+    customerId: string | null = null,
   ): Promise<void> {
     await this.prisma.order.update({
       where: { id: orderId },
@@ -655,6 +663,7 @@ export class FulfillmentService {
         amountNgn: order.providerAmount,
         buyerEmail: order.email,
         cardFingerprint,
+        accountEmail: await this.accountEmail(customerId),
         excludePaymentIntentId: paymentIntentId,
       })
     } catch (err) {
@@ -665,6 +674,17 @@ export class FulfillmentService {
         'warning',
       )
       throw Object.assign(new Error(err.message), { retryable: false, statusCode: 422 })
+    }
+  }
+
+  /** The signed-in buyer's account email, for the voucher cap's exempt list; null for guests. */
+  private async accountEmail(customerId: string | null): Promise<string | null> {
+    if (!customerId) return null
+    try {
+      const row = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { email: true } })
+      return row?.email ?? null
+    } catch {
+      return null
     }
   }
 

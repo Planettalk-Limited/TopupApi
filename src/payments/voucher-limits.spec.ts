@@ -89,6 +89,19 @@ describe('assertVoucherDailyLimit', () => {
       expect(prisma.order.aggregate.mock.calls[0][0].where.OR).toEqual([{ cardFingerprint: 'fp_1' }])
     })
 
+    it('exempts a signed-in exempt account whatever email was typed at checkout', async () => {
+      const prisma = prismaWithSpent(500_000)
+      await expect(
+        assertVoucherDailyLimit(prisma, {
+          amountNgn: 10_000,
+          buyerEmail: 'someone-else@example.com',
+          accountEmail: 'Partner@Example.com',
+          now,
+          exemptEmails,
+        }),
+      ).resolves.toBeUndefined()
+    })
+
     it('keeps the cap for everyone else', async () => {
       await expect(
         assertVoucherDailyLimit(prismaWithSpent(100_000), { amountNgn: 10_000, buyerEmail: 'a@example.com', now, exemptEmails }),

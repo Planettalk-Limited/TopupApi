@@ -372,9 +372,17 @@ export class PaymentsController {
     // money is held. The per-card cap runs at fulfilment, once the card is known.
     if (order.productType === 'voucher') {
       try {
-        await assertVoucherDailyLimit(this.prisma, { amountNgn: order.providerAmount, buyerEmail: order.email })
+        await assertVoucherDailyLimit(this.prisma, {
+          amountNgn: order.providerAmount,
+          buyerEmail: order.email,
+          accountEmail: customer?.email,
+        })
       } catch (error) {
         if (error instanceof VoucherLimitError) {
+          this.logger.warn(
+            `Voucher checkout refused by the daily cap: NGN ${order.providerAmount}, buyer email ` +
+              `${normaliseEmail(order.email) ?? '-'}, account ${normaliseEmail(customer?.email) ?? 'guest'}`,
+          )
           throw new BadRequestException({ code: 'VOUCHER_DAILY_LIMIT', message: error.message })
         }
         throw error

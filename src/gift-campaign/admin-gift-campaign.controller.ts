@@ -30,6 +30,12 @@ export class AdminGiftCampaignController {
     return this.admin.overview()
   }
 
+  /** Who a case can be assigned to. Any admin may read it (unlike /admin/users). */
+  @Get('assignees')
+  assignees() {
+    return this.admin.assignees()
+  }
+
   @Get('submissions')
   list(@Query() query: ListGiftSubmissionsDto, @CurrentAdmin() admin: AuthenticatedAdmin) {
     return this.admin.list(query, admin)

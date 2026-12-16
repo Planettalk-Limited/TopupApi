@@ -23,6 +23,17 @@ import type {
   TransitionGiftDto,
 } from './dto/gift-campaign.dto'
 
+/** Cases still needing work: not rejected, cancelled or closed. */
+export const OPEN_STATUSES: readonly GiftSubmissionStatus[] = [
+  'SUBMITTED',
+  'PENDING_VALIDATION',
+  'ESCALATED',
+  'APPROVED',
+  'RECIPIENT_CONTACTED',
+  'AWAITING_REDEMPTION',
+  'FULFILLED',
+]
+
 type SubmissionRow = Prisma.GiftCampaignSubmissionGetPayload<{
   include: { assignedAdmin: { select: { id: true; name: true } }; entitlement: { select: { orderId: true } } }
 }>
@@ -80,10 +91,11 @@ export class GiftCampaignAdminService {
     private readonly entitlements: GiftEntitlementService,
   ) {}
 
-  /** Effective config and workflow, for the console UI. No secrets. */
-  overview() {
+  /** Effective config, workflow and lifecycle counts, for the console UI. No secrets. */
+  async overview() {
     const c = this.entitlements.config()
     return {
+      counts: await this.counts(),
       config: {
         enabled: c.enabled,
         campaignKey: c.campaignKey,
@@ -108,9 +120,40 @@ export class GiftCampaignAdminService {
     }
   }
 
+  /** Where every submission sits in the lifecycle, plus the work-queue numbers ops watch. */
+  private async counts() {
+    const [byStatusRows, bySourceRows, needsReview, unassignedOpen, vouchersIssued, linksIssued] = await Promise.all([
+      this.prisma.giftCampaignSubmission.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.giftCampaignSubmission.groupBy({ by: ['source'], _count: { _all: true } }),
+      this.prisma.giftCampaignSubmission.count({
+        where: { eligibilityResult: 'NEEDS_REVIEW', status: { in: [...OPEN_STATUSES] } },
+      }),
+      this.prisma.giftCampaignSubmission.count({ where: { assignedAdminId: null, status: { in: [...OPEN_STATUSES] } } }),
+      this.prisma.giftCampaignSubmission.count({ where: { voucherIssuedAt: { not: null } } }),
+      this.prisma.giftCampaignEntitlement.count(),
+    ])
+    const byStatus = Object.fromEntries(SUBMISSION_STATUSES.map((s) => [s, 0])) as Record<GiftSubmissionStatus, number>
+    for (const r of byStatusRows) byStatus[r.status] = r._count._all
+    const bySource: Record<string, number> = {}
+    for (const r of bySourceRows) bySource[r.source] = r._count._all
+    const total = Object.values(byStatus).reduce((a, b) => a + b, 0)
+    const open = OPEN_STATUSES.reduce((a, s) => a + byStatus[s], 0)
+    return { total, open, byStatus, bySource, needsReview, unassignedOpen, vouchersIssued, linksIssued }
+  }
+
+  /** Active admins a case can be assigned to (id and name only). */
+  assignees() {
+    return this.prisma.adminUser.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    })
+  }
+
   private where(q: ListGiftSubmissionsDto, admin?: AuthenticatedAdmin): Prisma.GiftCampaignSubmissionWhereInput {
     const where: Prisma.GiftCampaignSubmissionWhereInput = {}
     if (q.status) where.status = q.status
+    if (q.source) where.source = q.source
     if (q.flagged === 'true') where.eligibilityResult = 'NEEDS_REVIEW'
     if (q.flagged === 'false') where.eligibilityResult = 'PASSED'
     if (q.flag) where.flags = { has: q.flag }
@@ -163,6 +206,7 @@ export class GiftCampaignAdminService {
     )
     await auditExport(this.prisma, admin, 'export_gift_submissions', rows.length, {
       status: q.status,
+      source: q.source,
       flagged: q.flagged,
       from: q.from,
       to: q.to,

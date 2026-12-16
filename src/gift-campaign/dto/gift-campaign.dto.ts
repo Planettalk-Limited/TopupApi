@@ -36,6 +36,7 @@ export class SubmitGiftDto {
 
 export class ListGiftSubmissionsDto {
   @IsOptional() @IsIn(SUBMISSION_STATUSES) status?: GiftSubmissionStatus
+  @IsOptional() @IsIn(['LINK', 'OPEN']) source?: 'LINK' | 'OPEN'
   @IsOptional() @IsIn(['true', 'false']) flagged?: 'true' | 'false'
   @IsOptional() @IsString() @MaxLength(64) flag?: string
   @IsOptional() @IsIn(['me', 'none']) assigned?: 'me' | 'none'

@@ -92,3 +92,56 @@ describe('GiftCampaignAdminService.transition', () => {
     })
   })
 })
+
+describe('GiftCampaignAdminService.overview counts', () => {
+  function countSetup() {
+    const prisma = {
+      giftCampaignSubmission: {
+        groupBy: jest.fn().mockImplementation(({ by }: { by: string[] }) =>
+          Promise.resolve(
+            by[0] === 'status'
+              ? [
+                  { status: 'SUBMITTED', _count: { _all: 3 } },
+                  { status: 'APPROVED', _count: { _all: 2 } },
+                  { status: 'REJECTED', _count: { _all: 1 } },
+                ]
+              : [
+                  { source: 'OPEN', _count: { _all: 5 } },
+                  { source: 'LINK', _count: { _all: 1 } },
+                ],
+          ),
+        ),
+        count: jest.fn().mockResolvedValueOnce(2).mockResolvedValueOnce(4).mockResolvedValueOnce(1),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      giftCampaignEntitlement: { count: jest.fn().mockResolvedValue(7) },
+    }
+    const entitlements = { config: () => readGiftCampaignConfig({ GIFT_CAMPAIGN_ENABLED: 'true' }) }
+    const svc = new GiftCampaignAdminService(prisma as never, {} as never, entitlements as never)
+    return { svc, prisma }
+  }
+
+  it('counts every lifecycle status (zero when empty), open cases and the work queues', async () => {
+    const { svc } = countSetup()
+    const { counts } = await svc.overview()
+    expect(counts.byStatus).toEqual(
+      expect.objectContaining({ SUBMITTED: 3, APPROVED: 2, REJECTED: 1, FULFILLED: 0, CANCELLED: 0 }),
+    )
+    expect(Object.keys(counts.byStatus)).toHaveLength(10)
+    expect(counts.total).toBe(6)
+    expect(counts.open).toBe(5) // rejected is closed
+    expect(counts.bySource).toEqual({ OPEN: 5, LINK: 1 })
+    expect(counts).toEqual(
+      expect.objectContaining({ needsReview: 2, unassignedOpen: 4, vouchersIssued: 1, linksIssued: 7 }),
+    )
+  })
+
+  it('filters the queue by source', async () => {
+    const { svc, prisma } = countSetup()
+    prisma.giftCampaignSubmission.count = jest.fn().mockResolvedValue(0)
+    await svc.list({ source: 'OPEN' }, admin)
+    expect(prisma.giftCampaignSubmission.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ source: 'OPEN' }) }),
+    )
+  })
+})

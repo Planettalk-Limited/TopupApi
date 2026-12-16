@@ -1,4 +1,4 @@
-import { assertVoucherDailyLimit, VOUCHER_DAILY_MAX_NGN, VoucherLimitError } from './voucher-limits'
+import { assertVoucherDailyLimit, VOUCHER_DAILY_MAX_NGN, voucherCapExemptEmails, VoucherLimitError } from './voucher-limits'
 
 function prismaWithSpent(spent: number | null) {
   return { order: { aggregate: jest.fn().mockResolvedValue({ _sum: { providerAmount: spent } }) } }
@@ -57,5 +57,42 @@ describe('assertVoucherDailyLimit', () => {
     const prisma = prismaWithSpent(999_999)
     await expect(assertVoucherDailyLimit(prisma, { amountNgn: 10_000, now })).resolves.toBeUndefined()
     expect(prisma.order.aggregate).not.toHaveBeenCalled()
+  })
+
+  describe('exempt emails', () => {
+    const exemptEmails = voucherCapExemptEmails(' Partner@Example.com , ,other@example.com')
+
+    it('parses a comma-separated list, normalised', () => {
+      expect([...exemptEmails]).toEqual(['partner@example.com', 'other@example.com'])
+      expect(voucherCapExemptEmails(undefined).size).toBe(0)
+    })
+
+    it('lets an exempt email past the email cap when there is no card (free promo orders)', async () => {
+      const prisma = prismaWithSpent(500_000)
+      await expect(
+        assertVoucherDailyLimit(prisma, { amountNgn: 10_000, buyerEmail: 'PARTNER@example.com', now, exemptEmails }),
+      ).resolves.toBeUndefined()
+      expect(prisma.order.aggregate).not.toHaveBeenCalled()
+    })
+
+    it('still holds an exempt email paying by card to the per-card cap', async () => {
+      const prisma = prismaWithSpent(100_000)
+      await expect(
+        assertVoucherDailyLimit(prisma, {
+          amountNgn: 10_000,
+          buyerEmail: 'partner@example.com',
+          cardFingerprint: 'fp_1',
+          now,
+          exemptEmails,
+        }),
+      ).rejects.toBeInstanceOf(VoucherLimitError)
+      expect(prisma.order.aggregate.mock.calls[0][0].where.OR).toEqual([{ cardFingerprint: 'fp_1' }])
+    })
+
+    it('keeps the cap for everyone else', async () => {
+      await expect(
+        assertVoucherDailyLimit(prismaWithSpent(100_000), { amountNgn: 10_000, buyerEmail: 'a@example.com', now, exemptEmails }),
+      ).rejects.toThrow('try again tomorrow')
+    })
   })
 })

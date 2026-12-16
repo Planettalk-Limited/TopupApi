@@ -15,6 +15,20 @@ import type { Prisma } from '@prisma/client'
 
 export const VOUCHER_DAILY_MAX_NGN = Number(process.env.VOUCHER_DAILY_MAX_NGN || 100_000)
 
+/**
+ * Buyer emails left out of the per-email cap (comma-separated), for partner staff running
+ * promotions. Only the email key is skipped: an exempt buyer paying by card is still held to
+ * the per-card cap, so a stolen card can't be cashed out by typing an exempt email.
+ */
+export function voucherCapExemptEmails(raw = process.env.VOUCHER_DAILY_LIMIT_EXEMPT_EMAILS): Set<string> {
+  return new Set(
+    (raw ?? '')
+      .split(',')
+      .map((e) => normaliseEmail(e))
+      .filter((e): e is string => !!e),
+  )
+}
+
 const WINDOW_MS = 24 * 60 * 60 * 1000
 
 export class VoucherLimitError extends Error {
@@ -51,11 +65,13 @@ export async function assertVoucherDailyLimit(
     cardFingerprint?: string | null
     excludePaymentIntentId?: string
     now?: Date
+    exemptEmails?: Set<string>
   },
 ): Promise<void> {
   const keys: Prisma.OrderWhereInput[] = []
   const email = normaliseEmail(input.buyerEmail)
-  if (email) keys.push({ buyerEmail: email })
+  const exempt = input.exemptEmails ?? voucherCapExemptEmails()
+  if (email && !exempt.has(email)) keys.push({ buyerEmail: email })
   if (input.cardFingerprint) keys.push({ cardFingerprint: input.cardFingerprint })
   if (keys.length === 0) return
 

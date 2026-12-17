@@ -1,3 +1,4 @@
+import { CurrencyModule } from '../currency/currency.module'
 import { Module } from '@nestjs/common'
 import { CommonModule } from '../common/common.module'
 import { ReloadlyModule } from '../providers/reloadly/reloadly.module'
@@ -28,7 +29,7 @@ import { StripeService } from './stripe.service'
   // CommonModule exports PrismaService (needed by PaymentsController/FulfillmentService).
   // CustomersModule exports CustomerTokenService/CustomerAuthGuard (optional buyer on
   // create-intent; customer-only promo validation); PromoModule exports PromoService.
-  imports: [ReloadlyModule, BuhibabModule, CommonModule, CustomersModule, PromoModule, GiftCampaignCoreModule],
+  imports: [ReloadlyModule, BuhibabModule, CommonModule, CustomersModule, PromoModule, GiftCampaignCoreModule, CurrencyModule],
   controllers: [PaymentsController, HealthcareQuoteController, VoucherQuoteController, PromoController],
   providers: [
     StripeService,

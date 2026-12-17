@@ -2,9 +2,9 @@ import { BadRequestException, Controller, Get, Query, ServiceUnavailableExceptio
 import { CurrencyService } from './currency.service'
 
 /**
- * Public FX conversion (display only). Ported 1:1 from TopupApp's
- * /api/currency/convert. No params → full GBP-based snapshot; with params →
- * a single pair conversion. No silent fallback — fails 503 if rates unavailable.
+ * Public FX rates: the live snapshot every price is converted with (see fx-rates.ts), so
+ * the website can show the same numbers it will charge. No params → the full GBP-based
+ * snapshot; with params → a single pair conversion.
  */
 @Controller('currency')
 export class CurrencyController {
@@ -17,10 +17,11 @@ export class CurrencyController {
     @Query('amount') amount?: string,
   ) {
     try {
-      const { rates, timestamp } = await this.currency.getRatesGBP()
+      const { rates, timestamp, id, source } = await this.currency.getRatesGBP()
 
+      // The rates prices are charged at; `id` names the snapshot.
       if (!from && !to && !amount) {
-        return { base: 'GBP', rates, timestamp }
+        return { base: 'GBP', rates, timestamp, id, source }
       }
 
       const fromCurrency = from || 'USD'

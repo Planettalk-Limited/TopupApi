@@ -1,3 +1,4 @@
+import { activeSnapshot, setLiveSnapshot, STATIC_SNAPSHOT } from '../currency/fx-rates'
 import {
   BadRequestException,
   ForbiddenException,
@@ -273,6 +274,28 @@ describe('PaymentsController.createIntent', () => {
     // The PaymentIntent metadata written to Stripe must carry the same normalized value.
     const createArgs = stripe.client.paymentIntents.create.mock.calls[0][0]
     expect(createArgs.metadata.useLocalAmount).toBe('true')
+  })
+
+  it('prices at one FX snapshot and records it on the intent for the payment check', async () => {
+    const snap = { id: 'snap-9', perUsd: { ...STATIC_SNAPSHOT.perUsd }, fetchedAt: 1, source: 'live' as const }
+    setLiveSnapshot(snap)
+    let seen: string | null = null
+    ;(pricing.priceOrder as jest.Mock).mockImplementation(async () => {
+      seen = activeSnapshot().id
+      return 13
+    })
+    try {
+      await controller.createIntent({ currency: 'gbp', order: { ...topupOrderDto } } as any)
+    } finally {
+      setLiveSnapshot(null)
+    }
+    expect(seen).toBe('snap-9')
+    expect(stripe.client.paymentIntents.create.mock.calls[0][0].metadata.fxRatesId).toBe('snap-9')
+  })
+
+  it('records the fixed table when there are no live rates', async () => {
+    await controller.createIntent({ currency: 'gbp', order: { ...topupOrderDto } } as any)
+    expect(stripe.client.paymentIntents.create.mock.calls[0][0].metadata.fxRatesId).toBe('static')
   })
 
   it('rejects a charge currency outside the supported set before pricing or charging', async () => {

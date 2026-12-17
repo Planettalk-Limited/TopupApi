@@ -1,11 +1,13 @@
-// Ported verbatim from TopupApp/src/lib/currency.ts (convertCurrency + fallbackRates)
-// and TopupApp/src/lib/stripe-limits.ts (getStripeLimits, validateStripeAmount,
+import { perUsdRate } from '../currency/fx-rates'
+
+// convertCurrency (from TopupApp/src/lib/currency.ts, now on live rates: see
+// src/currency/fx-rates.ts) and the Stripe amount helpers ported from
+// TopupApp/src/lib/stripe-limits.ts (getStripeLimits, validateStripeAmount,
 // toStripeAmount, fromStripeAmount, formatStripeCurrency).
-// This is the source of charged prices and must match the frontend exactly — no logic changes.
 
 /**
- * Convert currency synchronously using fallback rates (client-side)
- * For production: Fetch rates from your backend API on page load
+ * Convert between currencies at the active rates: the snapshot a payment is being priced
+ * with, else the latest live snapshot, else the fixed table. Rounded to 2 decimals.
  */
 export function convertCurrency(
   amount: number,
@@ -14,162 +16,8 @@ export function convertCurrency(
 ): number {
   if (fromCurrency === toCurrency) return amount
 
-  // Fallback rates - these are approximate and should be updated from API
-  const fallbackRates: { [key: string]: number } = {
-    USD: 1,
-    EUR: 0.92,
-    GBP: 0.79,
-    JPY: 148,
-    CNY: 7.2,
-    INR: 83,
-    CAD: 1.36,
-    AUD: 1.52,
-    CHF: 0.88,
-    MXN: 17,
-    BRL: 5,
-    ZAR: 18.5,
-    RUB: 90,
-    KRW: 1320,
-    SGD: 1.34,
-    HKD: 7.8,
-    NOK: 10.5,
-    SEK: 10.4,
-    NZD: 1.61,
-    TRY: 32,
-    PLN: 4,
-    THB: 35,
-    IDR: 15700,
-    MYR: 4.7,
-    PHP: 56,
-    DKK: 6.9,
-    CZK: 22.5,
-    HUF: 360,
-    ILS: 3.6,
-    CLP: 950,
-    ARS: 850,
-    COP: 4000,
-    EGP: 49,
-    PKR: 278,
-    NGN: 1550,
-    VND: 24500,
-    UAH: 38,
-    MAD: 10,
-    SAR: 3.75,
-    AED: 3.67,
-    KES: 150,
-    GHS: 12,
-    // East Africa (utilities) - approximate per 1 USD
-    UGX: 3800,
-    TZS: 2600,
-    RWF: 1300,
-    BIF: 2850,
-    ETB: 56,
-    MWK: 1700,
-    ZMW: 27,
-    MZN: 64,
-    AOA: 830,
-    MUR: 46,
-    // Central America & Caribbean
-    GTQ: 7.8,
-    HNL: 24.7,
-    NIO: 36.7,
-    CRC: 530,
-    PAB: 1,
-    DOP: 58,
-    JMD: 155,
-    TTD: 6.8,
-    BBD: 2,
-    BSD: 1,
-    // South America (additional)
-    PEN: 3.7,
-    UYU: 39,
-    PYG: 7300,
-    BOB: 6.9,
-    VES: 36,
-    // Europe (additional)
-    ISK: 138,
-    RON: 4.6,
-    BGN: 1.8,
-    HRK: 6.9,
-    RSD: 108,
-    MKD: 56,
-    ALL: 93,
-    BAM: 1.8,
-    MDL: 17.7,
-    // Asia (additional)
-    TWD: 31.5,
-    MOP: 8.05,
-    MMK: 2100,
-    KHR: 4100,
-    LAK: 21000,
-    BND: 1.34,
-    BDT: 110,
-    LKR: 305,
-    NPR: 133,
-    BTN: 83,
-    MVR: 15.4,
-    AFN: 71,
-    // Middle East (additional)
-    QAR: 3.64,
-    KWD: 0.31,
-    BHD: 0.38,
-    OMR: 0.38,
-    JOD: 0.71,
-    IQD: 1310,
-    LBP: 89500,
-    SYP: 13000,
-    YER: 250,
-    // Africa (additional)
-    TND: 3.1,
-    DZD: 135,
-    LYD: 4.8,
-    XOF: 610,    // West African CFA Franc
-    XAF: 610,    // Central African CFA Franc
-    GMD: 63,
-    SLL: 20000,
-    LRD: 186,
-    SOS: 571,
-    SDG: 601,
-    BWP: 13.5,
-    NAD: 18.5,
-    SZL: 18.5,
-    LSL: 18.5,
-    MGA: 4500,
-    SCR: 14,
-    // Oceania (additional)
-    FJD: 2.25,
-    PGK: 3.7,
-    TOP: 2.35,
-    WST: 2.7,
-    VUV: 119,
-    SBD: 8.5,
-    XPF: 111,    // CFP Franc
-    // Central Asia (additional)
-    KZT: 450,
-    UZS: 12500,
-    TJS: 10.9,
-    KGS: 89,
-    TMT: 3.5,
-    AZN: 1.7,
-    GEL: 2.7,
-    AMD: 390,
-  }
-
-  const fromKey = fromCurrency.toUpperCase()
-  const toKey = toCurrency.toUpperCase()
-
-  if (!(fromKey in fallbackRates)) {
-    console.warn(`[convertCurrency] No exchange rate for ${fromKey}, treating as USD`)
-    fallbackRates[fromKey] = 1
-  }
-
-  if (!(toKey in fallbackRates)) {
-    console.warn(`[convertCurrency] No exchange rate for ${toKey}, treating as USD`)
-    fallbackRates[toKey] = 1
-  }
-
-  const fromRate = fallbackRates[fromKey]
-  const toRate = fallbackRates[toKey]
+  const fromRate = perUsdRate(fromCurrency.toUpperCase())
+  const toRate = perUsdRate(toCurrency.toUpperCase())
   const convertedAmount = (amount / fromRate) * toRate
   const result = Math.round(convertedAmount * 100) / 100
   return result

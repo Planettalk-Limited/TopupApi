@@ -48,6 +48,7 @@ import { PricingService } from './pricing.service'
 import { FULFILLMENT_SIG_META, SignatureService } from './signature.service'
 import { StripeService } from './stripe.service'
 import { toStripeAmount, validateStripeAmount } from './static-fx'
+import { currentSnapshot, snapshotRef, withFxSnapshot } from '../currency/fx-rates'
 import type { FulfillmentOrder, FulfillmentProductType } from './payments.types'
 import { assertVoucherDailyLimit, normaliseEmail, VoucherLimitError } from './voucher-limits'
 
@@ -129,7 +130,12 @@ export class PaymentsController {
       throw new ServiceUnavailableException('Payment service is not configured. Please contact support.')
     }
 
-    const { customer, order, currency, subtotal, quote, chargeAmount } = await this.prepareCheckout(dto, authorization)
+    // Priced at one snapshot, recorded on the intent, so fulfilment re-checks it at the
+    // same rates however far they have moved since.
+    const fx = currentSnapshot()
+    const { customer, order, currency, subtotal, quote, chargeAmount } = await withFxSnapshot(fx, () =>
+      this.prepareCheckout(dto, authorization),
+    )
 
     // A full-discount code (PromoCode.allowFullDiscount) can bring the order to exactly 0.
     // Stripe cannot take a £0 payment, so no intent is created. Nothing is placed here
@@ -191,6 +197,7 @@ export class PaymentsController {
         chargeCurrency: chargeCurrencyStr,
         // discountAmount is signed; promoCode is informational (dashboard readability).
         ...(quote ? { discountAmount: discountAmountStr as string, promoCode: quote.promo.code } : {}),
+        fxRatesId: snapshotRef(fx),
         [FULFILLMENT_SIG_META]: fulfillmentSig,
       },
     })

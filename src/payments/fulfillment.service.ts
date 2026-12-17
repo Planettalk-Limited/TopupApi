@@ -43,6 +43,8 @@ import { HealthcareIntegrityError, hydrateHealthcareOrder } from './healthcare-o
 import { parseFulfillmentOrder, resolveProvider } from './order-metadata'
 import { PromoRedemptionLimitError, recordPromoRedemption } from '../promo/promo-redemption'
 import { toStripeAmount, fromStripeAmount } from './static-fx'
+import { CurrencyService } from '../currency/currency.service'
+import { currentSnapshot, STATIC_FX_ID, STATIC_SNAPSHOT, withFxSnapshot, type FxSnapshot } from '../currency/fx-rates'
 import type {
   FulfillmentOrder,
   FulfillmentTransaction,
@@ -131,7 +133,8 @@ export class FulfillmentService {
     private readonly alert: AlertService,
     private readonly ga: GaMeasurementProtocolService,
     // Optional so the campaign can never be a hard dependency of fulfilment.
-    @Optional() private readonly giftEntitlements?: GiftEntitlementService
+    @Optional() private readonly giftEntitlements?: GiftEntitlementService,
+    @Optional() private readonly currency?: CurrencyService
   ) {}
 
   /**
@@ -790,9 +793,11 @@ export class FulfillmentService {
   ): Promise<void> {
     const currency = paymentIntent.currency
 
+    // Re-price at the rates the intent was priced at, not today's.
+    const fx = await this.pricedWith(paymentIntent)
     let authoritative: number
     try {
-      authoritative = await this.pricing.priceOrder(order, currency)
+      authoritative = await withFxSnapshot(fx, () => this.pricing.priceOrder(order, currency))
     } catch (error) {
       if (error instanceof PricingError) {
         throw new FulfillmentError(error.message, error.statusCode)
@@ -810,6 +815,20 @@ export class FulfillmentService {
     if (securedAmount(paymentIntent) < expected) {
       throw new FulfillmentError('Amount paid does not cover this order', 402)
     }
+  }
+
+  /**
+   * The rates an intent was priced at. Intents from before live rates carry no fxRatesId
+   * and were priced with the fixed table. A snapshot that can no longer be found (older
+   * than the retention) falls back to today's rates, as the payment check always did.
+   */
+  private async pricedWith(paymentIntent: Stripe.PaymentIntent): Promise<FxSnapshot> {
+    const id = paymentIntent.metadata?.fxRatesId
+    if (!id || id === STATIC_FX_ID) return STATIC_SNAPSHOT
+    const snapshot = await this.currency?.snapshotById(id)
+    if (snapshot) return snapshot
+    this.logger.warn(`FX snapshot ${id} for intent ${paymentIntent.id} not found; checking at today's rates`)
+    return currentSnapshot()
   }
 
   /**

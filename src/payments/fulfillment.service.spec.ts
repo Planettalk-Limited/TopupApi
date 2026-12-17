@@ -1,6 +1,8 @@
 import { Test } from '@nestjs/testing'
 import { GiftEntitlementService } from '../gift-campaign/gift-entitlement.service'
 import { FulfillmentService, FulfillmentError } from './fulfillment.service'
+import { CurrencyService } from '../currency/currency.service'
+import { activeSnapshot, setLiveSnapshot, STATIC_SNAPSHOT } from '../currency/fx-rates'
 import { PrismaService } from '../common/prisma.service'
 import { StripeService } from './stripe.service'
 import { PricingService } from './pricing.service'
@@ -172,8 +174,10 @@ describe('FulfillmentService', () => {
   let alert: { notify: jest.Mock }
   let ga: { sendPurchase: jest.Mock }
   let service: FulfillmentService
+  let currency: { snapshotById: jest.Mock }
 
   beforeEach(async () => {
+    currency = { snapshotById: jest.fn().mockResolvedValue(null) }
     txMock = {
       $queryRaw: jest.fn(),
       fulfillment: { update: jest.fn().mockResolvedValue({}) },
@@ -286,6 +290,7 @@ describe('FulfillmentService', () => {
         { provide: CustomerEmailService, useValue: customerEmail },
         { provide: AlertService, useValue: alert },
         { provide: GaMeasurementProtocolService, useValue: ga },
+        { provide: CurrencyService, useValue: currency },
       ],
     }).compile()
 
@@ -527,6 +532,45 @@ describe('FulfillmentService', () => {
     })
     expect(executor.execute).not.toHaveBeenCalled()
     expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  describe('exchange rates on the payment check', () => {
+    const live = { id: 'snap-today', perUsd: { ...STATIC_SNAPSHOT.perUsd, GBP: 0.7 }, fetchedAt: 2, source: 'live' as const }
+    const atCheckout = { id: 'snap-checkout', perUsd: { ...STATIC_SNAPSHOT.perUsd, GBP: 0.75 }, fetchedAt: 1, source: 'live' as const }
+    let seen: string | null | undefined
+    beforeEach(() => {
+      setLiveSnapshot(live)
+      seen = undefined
+      pricing.priceOrder.mockImplementation(async () => {
+        seen = activeSnapshot().id
+        return 13
+      })
+    })
+    afterEach(() => setLiveSnapshot(null))
+
+    it('re-prices at the snapshot the intent was priced at, not today\'s', async () => {
+      currency.snapshotById.mockResolvedValue(atCheckout)
+      stripe.client.paymentIntents.retrieve.mockResolvedValue(
+        buildPi({ metadata: { ...buildFulfillmentMetadata(fulfillmentOrder), fxRatesId: 'snap-checkout' } }),
+      )
+      await service.fulfillByPaymentIntentId(PAYMENT_INTENT_ID).catch(() => undefined)
+      expect(currency.snapshotById).toHaveBeenCalledWith('snap-checkout')
+      expect(seen).toBe('snap-checkout')
+    })
+
+    it('re-prices an intent from before live rates with the fixed table', async () => {
+      await service.fulfillByPaymentIntentId(PAYMENT_INTENT_ID).catch(() => undefined)
+      expect(seen).toBeNull()
+      expect(currency.snapshotById).not.toHaveBeenCalled()
+    })
+
+    it("falls back to today's rates when the snapshot is gone", async () => {
+      stripe.client.paymentIntents.retrieve.mockResolvedValue(
+        buildPi({ metadata: { ...buildFulfillmentMetadata(fulfillmentOrder), fxRatesId: 'snap-pruned' } }),
+      )
+      await service.fulfillByPaymentIntentId(PAYMENT_INTENT_ID).catch(() => undefined)
+      expect(seen).toBe('snap-today')
+    })
   })
 
   it('propagates a PricingError statusCode via FulfillmentError', async () => {

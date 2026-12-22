@@ -1,12 +1,18 @@
 import { NestFactory } from '@nestjs/core'
 import { ValidationPipe } from '@nestjs/common'
+import { NestExpressApplication } from '@nestjs/platform-express'
 import { AppModule } from './app.module'
 
 async function bootstrap() {
   // rawBody: true populates `req.rawBody: Buffer` on every request (used by the
   // Stripe webhook to verify signatures) while Nest still runs normal JSON body
   // parsing for all other routes.
-  const app = await NestFactory.create(AppModule, { rawBody: true })
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true })
+
+  // One proxy (Traefik) sits in front and sets X-Forwarded-For from the real connection, dropping any
+  // value the client sent. Trusting that one hop makes req.ip the visitor's address, so the login and
+  // code-guessing rate limits count per visitor, not one shared bucket for everyone (22 Dec 2026).
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1))
 
   // CORS_ORIGIN is a comma-separated allowlist, e.g.
   //   CORS_ORIGIN=https://mobiletopup.planettalk.com

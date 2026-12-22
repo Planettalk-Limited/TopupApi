@@ -49,6 +49,7 @@ describe('AuthService admin password reset', () => {
   let prisma: ReturnType<typeof createFakePrisma>
   let email: { sendAdminPasswordReset: jest.Mock }
   let service: AuthService
+  let lockout: { reserve: jest.Mock; clear: jest.Mock }
 
   beforeEach(async () => {
     prisma = createFakePrisma()
@@ -61,7 +62,8 @@ describe('AuthService admin password reset', () => {
       passwordHash: await bcrypt.hash('old password', 4),
     })
     email = { sendAdminPasswordReset: jest.fn().mockResolvedValue(undefined) }
-    service = new AuthService(prisma as any, new JwtService({ secret: 'test' }), email as any)
+    lockout = { reserve: jest.fn(async () => ({ locked: false })), clear: jest.fn(async () => undefined) } as any
+    service = new AuthService(prisma as any, new JwtService({ secret: 'test' }), email as any, lockout as any)
   })
 
   const lastToken = () => email.sendAdminPasswordReset.mock.calls.at(-1)[0].token as string
@@ -122,5 +124,11 @@ describe('AuthService admin password reset', () => {
 
     await expect(service.resetPassword(lastToken(), 'brand new password')).rejects.toBeInstanceOf(BadRequestException)
     expect(await bcrypt.compare('old password', prisma.admins[0].passwordHash)).toBe(true)
+  })
+
+  it('refuses a locked admin account before checking the password', async () => {
+    lockout.reserve.mockResolvedValueOnce({ locked: true, retryAfterMs: 60_000 })
+    await expect(service.login('admin@planettalk.com', 'any')).rejects.toThrow(/Too many failed sign-in attempts/)
+    expect(lockout.clear).not.toHaveBeenCalled()
   })
 })

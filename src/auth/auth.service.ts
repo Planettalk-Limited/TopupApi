@@ -4,6 +4,7 @@ import * as bcrypt from 'bcrypt'
 import { createHash, randomBytes } from 'crypto'
 import { CustomerEmailService } from '../common/customer-email.service'
 import { PrismaService } from '../common/prisma.service'
+import { LOCKED_MESSAGE, LoginLockoutService } from '../common/login-lockout.service'
 import { AuthenticatedAdmin, JwtPayload } from './jwt-payload.interface'
 
 export const ADMIN_RESET_TOKEN_TTL_MINUTES = 60
@@ -19,6 +20,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly email: CustomerEmailService,
+    private readonly lockout: LoginLockoutService,
   ) {}
 
   /**
@@ -79,11 +81,16 @@ export class AuthService {
     await this.prisma.adminAuditLog.create({
       data: { adminId: admin.id, action: 'admin_reset_password_self', target: admin.id, result: admin.email },
     })
+    await this.lockout.clear('admin', admin.email)
     return { ok: true }
   }
 
   /** Validate email+password, return a signed JWT + the admin profile. */
   async login(email: string, password: string) {
+    // Counted before the password is checked; see LoginLockoutService.
+    if ((await this.lockout.reserve('admin', email)).locked) {
+      throw new UnauthorizedException(LOCKED_MESSAGE)
+    }
     const admin = await this.prisma.adminUser.findUnique({ where: { email: email.toLowerCase() } })
     // Compare against the stored hash even when the user is missing/inactive
     // is not worth the constant-time effort here; a generic error is enough.
@@ -96,6 +103,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials')
     }
 
+    await this.lockout.clear('admin', email)
     await this.prisma.adminUser.update({
       where: { id: admin.id },
       data: { lastLoginAt: new Date() },

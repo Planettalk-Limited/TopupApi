@@ -32,6 +32,7 @@ describe('CustomerAuthService', () => {
   let email: { sendVerificationCode: jest.Mock; sendPasswordReset: jest.Mock }
   let jwt: JwtService
   let service: CustomerAuthService
+  let lockout: { reserve: jest.Mock; clear: jest.Mock }
 
   beforeEach(() => {
     prisma = createFakeCustomerPrisma()
@@ -41,7 +42,8 @@ describe('CustomerAuthService', () => {
     }
     jwt = new JwtService({ secret: SECRET, signOptions: { audience: CUSTOMER_AUDIENCE, expiresIn: '30d' } })
     const tokens = new CustomerTokenService(jwt, prisma as any)
-    service = new CustomerAuthService(prisma as any, email as any, tokens)
+    lockout = { reserve: jest.fn(async () => ({ locked: false })), clear: jest.fn(async () => undefined) } as any
+    service = new CustomerAuthService(prisma as any, email as any, tokens, lockout as any)
   })
 
   async function registerAndVerify() {
@@ -285,5 +287,11 @@ describe('CustomerAuthService', () => {
       await service.resetPassword(token, 'brand new pass')
       expect(prisma.customer.rows[0].emailVerifiedAt).toBeInstanceOf(Date)
     })
+  })
+
+  it('refuses a locked customer account before checking the password', async () => {
+    lockout.reserve.mockResolvedValueOnce({ locked: true, retryAfterMs: 60_000 })
+    await expect(service.login('someone@example.com', 'any')).rejects.toThrow(/Too many failed sign-in attempts/)
+    expect(lockout.clear).not.toHaveBeenCalled()
   })
 })

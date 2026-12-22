@@ -18,6 +18,7 @@ import { createHash, randomBytes, randomInt } from 'crypto'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
 import { CustomerEmailService } from '../common/customer-email.service'
 import { PrismaService } from '../common/prisma.service'
+import { LOCKED_MESSAGE, LoginLockoutService } from '../common/login-lockout.service'
 import { AuthenticatedCustomer, toAuthenticatedCustomer } from './customer-jwt'
 import { CustomerTokenService } from './customer-token.service'
 
@@ -93,6 +94,7 @@ export class CustomerAuthService {
     private readonly prisma: PrismaService,
     private readonly email: CustomerEmailService,
     private readonly tokens: CustomerTokenService,
+    private readonly lockout: LoginLockoutService,
   ) {}
 
   /**
@@ -216,11 +218,16 @@ export class CustomerAuthService {
   }
 
   async login(rawEmail: string, password: string): Promise<AuthResult> {
+    // Counted before the password is checked; see LoginLockoutService.
+    if ((await this.lockout.reserve('customer', normalizeEmail(rawEmail))).locked) {
+      throw codeError('unauthorized', 'ACCOUNT_LOCKED', LOCKED_MESSAGE)
+    }
     const customer = await this.prisma.customer.findUnique({ where: { email: normalizeEmail(rawEmail) } })
     const ok = await bcrypt.compare(password, customer?.passwordHash ?? DUMMY_HASH)
     if (!customer || !ok) {
       throw codeError('unauthorized', 'INVALID_CREDENTIALS', 'Incorrect email or password')
     }
+    await this.lockout.clear('customer', customer.email)
 
     if (!customer.emailVerifiedAt) {
       await this.issueVerificationCode(customer)
@@ -290,6 +297,7 @@ export class CustomerAuthService {
         emailVerifiedAt: customer.emailVerifiedAt ?? now,
       },
     })
+    await this.lockout.clear('customer', customer.email)
     return { ok: true }
   }
 

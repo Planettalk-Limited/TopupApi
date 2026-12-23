@@ -62,11 +62,10 @@ services:
       timeout: 3s
       retries: 5
 
-  # Database admin UI at warehouse.planettalk.com, gated by Traefik's
-  # dash-auth basic-auth middleware. That middleware is defined on the droplet's
-  # traefik container via docker labels (usersfile=/etc/traefik/htpasswd), so it
-  # is referenced here as `dash-auth@docker` (same middleware the traefik
-  # dashboard itself uses).
+  # Database admin UI: NOT on the internet. Since 22 Dec 2026 attackers were getting past the
+  # dash-auth basic auth at warehouse.planettalk.com, so it has no Traefik route and no `web`
+  # network. Reach it from your machine with an SSH tunnel:
+  #   ssh -L 8082:localhost:8082 planettalk-devop   then open http://localhost:8082
   adminer:
     image: adminer:latest
     container_name: topup-api-adminer
@@ -76,18 +75,10 @@ services:
       ADMINER_DESIGN: pepa-linha-dark
     networks:
       - topup-api-network
-      - web
+    ports:
+      - "127.0.0.1:8082:8080"
     depends_on:
       - postgres
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=web"
-      - "traefik.http.routers.topup-adminer.rule=Host(`warehouse.planettalk.com`)"
-      - "traefik.http.routers.topup-adminer.entrypoints=websecure"
-      - "traefik.http.routers.topup-adminer.tls=true"
-      - "traefik.http.routers.topup-adminer.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.topup-adminer.middlewares=dash-auth@docker,global-sec-headers@file,global-compress@file"
-      - "traefik.http.services.topup-adminer.loadbalancer.server.port=8080"
 
   app:
     build:
